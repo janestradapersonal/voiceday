@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every screen in VoiceDay depends on the signed-in user's session, so we
+  // render dynamically per request instead of using Cache Components.
   turbopack: {
     rules: {
       "*.css": {

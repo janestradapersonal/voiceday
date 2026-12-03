@@ -1,0 +1,82 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { addDays, computeStreak, longestStreak, todayIn } from "../dates";
+import type { Profile } from "../types";
+
+export type DayActivity = { date: string; learned: number; diaryMinutes: number; entries: number };
+
+export async function getStats(supabase: SupabaseClient, profile: Profile) {
+  const today = todayIn(profile.timezone);
+  const since = addDays(today, -7 * 13);
+
+  const [sessionsRes, entriesRes, vocabRes, levelsRes] = await Promise.all([
+    supabase
+      .from("daily_sessions")
+      .select("session_date, word_done, expression_done, review_done, mistake_done")
+      .eq("user_id", profile.id),
+    supabase.from("diary_entries").select("entry_date, duration_seconds, status").eq("user_id", profile.id),
+    supabase.from("vocabulary_items").select("kind, status, created_at").eq("user_id", profile.id),
+    supabase
+      .from("diary_entries")
+      .select("entry_date, estimated_level")
+      .eq("user_id", profile.id)
+      .not("estimated_level", "is", null)
+      .order("entry_date", { ascending: true })
+      .limit(60),
+  ]);
+
+  const byDay = new Map<string, DayActivity>();
+  const get = (d: string) => {
+    let a = byDay.get(d);
+    if (!a) byDay.set(d, (a = { date: d, learned: 0, diaryMinutes: 0, entries: 0 }));
+    return a;
+  };
+
+  for (const s of sessionsRes.data ?? []) {
+    const n = [s.word_done, s.expression_done, s.review_done, s.mistake_done].filter(Boolean).length;
+    if (n) get(s.session_date).learned += n;
+  }
+  let totalSeconds = 0;
+  for (const e of entriesRes.data ?? []) {
+    const a = get(e.entry_date);
+    a.entries += 1;
+    a.diaryMinutes += e.duration_seconds / 60;
+    totalSeconds += e.duration_seconds;
+  }
+
+  const activeDates = new Set([...byDay.values()].filter((a) => a.learned || a.entries).map((a) => a.date));
+  const vocab = vocabRes.data ?? [];
+
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(today, i - 6);
+    return byDay.get(d) ?? { date: d, learned: 0, diaryMinutes: 0, entries: 0 };
+  });
+  const heatmap = Array.from({ length: 7 * 13 }, (_, i) => {
+    const d = addDays(since, i + 1);
+    return byDay.get(d) ?? { date: d, learned: 0, diaryMinutes: 0, entries: 0 };
+  });
+  const last30 = Array.from({ length: 30 }, (_, i) => addDays(today, -i));
+  const consistency = Math.round((last30.filter((d) => activeDates.has(d)).length / 30) * 100);
+
+  return {
+    today,
+    streak: computeStreak(activeDates, today),
+    longestStreak: longestStreak(activeDates),
+    activeToday: activeDates.has(today),
+    totalEntries: (entriesRes.data ?? []).length,
+    totalMinutes: Math.round(totalSeconds / 60),
+    wordsLearned: vocab.filter((v) => v.kind === "word").length,
+    expressionsLearned: vocab.filter((v) => v.kind === "expression").length,
+    mastered: vocab.filter((v) => v.status === "mastered").length,
+    vocabByStatus: {
+      learning: vocab.filter((v) => v.status === "learning").length,
+      difficult: vocab.filter((v) => v.status === "difficult").length,
+      known: vocab.filter((v) => v.status === "known").length,
+      mastered: vocab.filter((v) => v.status === "mastered").length,
+    },
+    week,
+    heatmap,
+    consistency,
+    levels: (levelsRes.data ?? []) as { entry_date: string; estimated_level: string }[],
+  };
+}

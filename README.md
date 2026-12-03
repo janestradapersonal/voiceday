@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# VoiceDay
 
-## Getting Started
+**Your voice. Your story. Your English.**
 
-First, run the development server:
+VoiceDay is a voice diary that helps you improve your English every day. You talk about your day for a few minutes, and the app keeps the recording as a memory. It also gives you gentle feedback on your English and builds your own vocabulary bank.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Features
+
+| Area | What works |
+|---|---|
+| **Auth & onboarding** | Email and password sign-up (Supabase Auth), plus a 5-question onboarding with an optional 12-question placement test |
+| **Daily English** | A word, an expression, a review and a common mistake every day. With OpenAI the lesson is generated for your level, goals and recent diary topics. Without it, the lesson comes from a hand-written library (Spanish translations) |
+| **Vocabulary bank** | Search and filters, mark words as known or difficult, browser text-to-speech pronunciation, spaced repetition (SM-2 style) and a practice deck for due words |
+| **Voice diary** | Recording with MediaRecorder: live waveform, pause and resume, cancel, playback before sending, and limits you can set. Audio goes to a **private** Supabase Storage bucket |
+| **AI feedback** | Transcription → corrected version (with a word diff) → more natural English → 3–5 key mistakes → vocabulary you can save → encouragement. The output is strict JSON checked with zod |
+| **Diary ↔ learning** | Recording prompts use today's and yesterday's terms. When you use a term in your diary, it counts as a successful review. Recurring mistake types become a focus area and pick your daily mistake lesson |
+| **History & memory** | Timeline grouped by month and full-text search. You can rename entries and delete them (audio included). Each entry also gets a summary, topics, people, places, goals, mood and a pgvector embedding, ready for a later "ask my diary" feature |
+| **Progress** | Streaks, a consistency score, weekly bars, a 13-week heatmap, a vocabulary donut chart and estimated level over time (clearly marked as an estimate) |
+| **Privacy** | RLS on every table, per-user storage folders, recording consent, delete all recordings, delete account |
+
+## Stack
+
+Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS v4 · Supabase (Auth, Postgres + RLS, Storage, pgvector) · OpenAI (`gpt-4o-mini-transcribe`, `gpt-5.4-mini`, `text-embedding-3-small`) · zod · lucide-react
+
+```
+src/
+  app/
+    (app)/          authenticated area: home, learn, diary, progress, settings
+    actions/        server actions (each one checks the session again)
+    api/diary/      upload, process, status and signed-audio endpoints
+    login, signup, onboarding, setup, auth/callback
+  components/       design system (ui.tsx), brand (logo + Pip the mascot), nav
+  lib/
+    ai/             OpenAI service layer (client, diary analysis, daily lessons)
+    data/           server data access (auth, daily session, stats, diary pipeline)
+    content/        curated library + placement test
+    srs.ts          spaced repetition scheduler
+  proxy.ts          session refresh + route protection (Next 16 "proxy", formerly middleware)
+supabase/migrations/0001_init.sql
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Install:** `npm install`
+2. **Supabase:** create a project at [supabase.com](https://supabase.com). In the **SQL editor**, run `supabase/migrations/0001_init.sql`. It creates the tables, RLS policies, the private `diary-audio` bucket and its policies, and the helper functions.
+   - Under Authentication → URL Configuration, add `http://localhost:3000/auth/callback` to the redirect URLs.
+   - (Optional, for local testing) turn off "Confirm email" so you can sign in right away.
+3. **Environment:** `cp .env.example .env.local`, then fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `OPENAI_API_KEY`.
+4. **Run:** `npm run dev` and open http://localhost:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app shows a `/setup` page until Supabase is configured. Without `OPENAI_API_KEY`, everything except AI still works: recordings are saved and marked *waiting for AI*, and daily lessons come from the built-in library. Nothing pretends to be processed.
 
-## Learn More
+## Security notes
 
-To learn more about Next.js, take a look at the following resources:
+- No service-role key is needed. Every server call uses the signed-in user's session, so Postgres RLS enforces isolation.
+- Audio lives at `diary-audio/<user_id>/<entry_id>.<ext>`. Storage policies only allow access to your own folder, and playback uses 10-minute signed URLs.
+- The OpenAI key is only read on the server. The AI prompt treats transcripts as data and ignores any instructions inside them.
+- Deleting an entry removes its audio file and cascades to its feedback, mistakes and suggestions.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Roadmap (after the MVP)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- "Ask my diary" chat built on `match_diary_entries` (pgvector, RLS-scoped)
+- Background processing queue (e.g. Supabase Edge Functions) instead of in-request processing
+- Exercises for recurring mistake types, push reminders, PWA install

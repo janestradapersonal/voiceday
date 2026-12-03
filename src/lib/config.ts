@@ -1,0 +1,16 @@
+export function isSupabaseConfigured() {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+}
+
+export function isAIConfigured() {
+  return Boolean(process.env.OPENAI_API_KEY);
+}
+
+export const RECORDING_LIMITS = {
+  min: Number(process.env.NEXT_PUBLIC_MIN_RECORDING_SECONDS ?? 5),
+  max: Number(process.env.NEXT_PUBLIC_MAX_RECORDING_SECONDS ?? 300),
+  suggested: 120,
+};
+
+export const AUDIO_BUCKET = "diary-audio";
+export const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // OpenAI transcription limit

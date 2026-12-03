@@ -1,26 +1,114 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@theme {
+  --font-sans: var(--font-nunito), ui-rounded, system-ui, sans-serif;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  /* Warm, energetic palette inspired by the reference: sunny orange, fresh green, playful violet on cream */
+  --color-cream: #fff8ec;
+  --color-cream-2: #fdf0da;
+  --color-ink: #23212b;
+  --color-ink-soft: #5b5866;
+  --color-muted: #8f8b99;
+  --color-line: #efe6d6;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --color-sun-50: #fff7e6;
+  --color-sun-100: #ffecc2;
+  --color-sun-200: #ffd98a;
+  --color-sun-300: #ffc34d;
+  --color-sun-400: #ffad1f;
+  --color-sun-500: #ff9500;
+  --color-sun-600: #e67a00;
+  --color-sun-700: #b85f00;
+
+  --color-leaf-50: #ecfbf1;
+  --color-leaf-100: #d2f5de;
+  --color-leaf-200: #a6eabd;
+  --color-leaf-400: #3fcf73;
+  --color-leaf-500: #22b85a;
+  --color-leaf-600: #16994a;
+  --color-leaf-700: #12773b;
+
+  --color-grape-50: #f4f0ff;
+  --color-grape-100: #e9e1ff;
+  --color-grape-200: #d3c4ff;
+  --color-grape-400: #9b7bff;
+  --color-grape-500: #7c5cf5;
+  --color-grape-600: #6741e0;
+  --color-grape-700: #5130b8;
+
+  --color-coral-100: #ffe3dc;
+  --color-coral-400: #ff7a59;
+  --color-coral-500: #f45b3a;
+
+  --color-sky-100: #dff1ff;
+  --color-sky-400: #49a9f5;
+
+  --radius-4xl: 2rem;
+  --radius-5xl: 2.5rem;
+
+  --shadow-soft: 0 1px 2px rgb(35 33 43 / 0.04), 0 8px 24px -8px rgb(35 33 43 / 0.10);
+  --shadow-lift: 0 2px 4px rgb(35 33 43 / 0.04), 0 18px 40px -14px rgb(35 33 43 / 0.22);
+  --shadow-sun: 0 12px 30px -10px rgb(255 149 0 / 0.55);
+  --shadow-leaf: 0 6px 0 0 var(--color-leaf-700);
+  --shadow-grape: 0 12px 30px -10px rgb(124 92 245 / 0.55);
+
+  --animate-pop: pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-float: float 4s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 1.8s ease-out infinite;
+
+  @keyframes pop {
+    0% { transform: scale(0.9); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes rise {
+    0% { transform: translateY(10px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes pulse-ring {
+    0% { transform: scale(1); opacity: 0.55; }
+    100% { transform: scale(1.65); opacity: 0; }
   }
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-cream);
+  color: var(--color-ink);
+}
+
+::selection {
+  background: var(--color-sun-200);
+}
+
+/* Subtle decorative background used behind the app */
+.bg-app {
+  background:
+    radial-gradient(60rem 30rem at 110% -10%, rgb(255 201 77 / 0.20), transparent 60%),
+    radial-gradient(40rem 30rem at -20% 110%, rgb(124 92 245 / 0.08), transparent 60%),
+    var(--color-cream);
+}
+
+.sunburst {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 60%, rgb(255 255 255 / 0.10) 0deg 10deg, transparent 10deg 20deg),
+    linear-gradient(160deg, var(--color-sun-300), var(--color-sun-500));
+}
+
+.scrollbar-none::-webkit-scrollbar { display: none; }
+.scrollbar-none { scrollbar-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
