@@ -1,5 +1,6 @@
 import { BottomNav, MobileTopBar, Sidebar } from "@/components/app-nav";
 import { TimezoneSync } from "@/components/timezone-sync";
+import { AppBadge } from "@/components/pwa";
 import { requireProfile } from "@/lib/data/auth";
 import { getStats } from "@/lib/data/stats";
 
@@ -10,6 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1400px]">
       <TimezoneSync current={profile.timezone} />
+      <AppBadge streak={stats.streak} activeToday={stats.activeToday} />
       <Sidebar name={name} streak={stats.streak} />
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileTopBar name={name} />

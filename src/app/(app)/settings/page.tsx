@@ -4,6 +4,7 @@ import { isAIConfigured } from "@/lib/config";
 import { SettingsForm, DangerZone } from "./settings-client";
 import { signOut } from "@/app/actions/auth";
 import { LogOut } from "lucide-react";
+import { StreakBadgeSetting } from "@/components/pwa";
 
 export const metadata = { title: "Settings" };
 
@@ -16,6 +17,10 @@ export default async function SettingsPage() {
       <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
         <h2 className="text-lg font-black">AI features</h2>
         <p className="text-ink-soft">{isAIConfigured() ? "✅ Connected. Transcription, feedback and personalised lessons are active." : "⚠️ Not configured. Add OPENAI_API_KEY on the server to enable transcription and feedback."}</p>
+      </div>
+      <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
+        <h2 className="mb-1 text-lg font-black">🔥 Streak on the app icon</h2>
+        <StreakBadgeSetting />
       </div>
       <form action={signOut}>
         <button className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 font-extrabold shadow-soft ring-1 ring-line hover:bg-cream-2">

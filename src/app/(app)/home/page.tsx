@@ -1,7 +1,10 @@
 import clsx from "clsx";
-import { ArrowRight, BookOpenText, CheckCircle2, Circle, Clock, Flame, Lightbulb, Mic, NotebookPen, Repeat, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowRight, BookOpenText, CheckCircle2, Circle, Clock, Flame, Lightbulb, Mic, NotebookPen, PenLine, Repeat, Sparkles, Target, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
+import { ChallengesCard } from "@/components/challenges-card";
+import { InstallAppBanner } from "@/components/pwa";
+import { getChallenges } from "@/lib/data/challenges";
 import { ButtonLink, Card, Chip, ProgressRing, SectionTitle, StatTile } from "@/components/ui";
 import { WeekBars } from "@/components/week-bars";
 import { WeekStrip } from "@/components/week-strip";
@@ -38,6 +41,14 @@ export default async function HomePage() {
     getFocusCategory(supabase, profile.id),
   ]);
   const lastEntry = (lastEntryRes.data?.[0] ?? null) as DiaryEntry | null;
+  const challenges = await getChallenges(supabase, profile.id, stats.today);
+  const challengeIdeas = [
+    { title: `Use “${session.word.term}” in a real sentence`, kind: "english" as const },
+    { title: "Have a short conversation in English", kind: "english" as const },
+    { title: "Go for a 20-minute walk", kind: "life" as const },
+    { title: "Read 10 pages of a book", kind: "life" as const },
+  ];
+  const pendingChallenge = challenges.current.find((c) => c.status === "pending");
   const recentVocab = (recentVocabRes.data ?? []) as VocabularyItem[];
   const recordedToday = lastEntry?.entry_date === stats.today;
   const prog = sessionProgress(session);
@@ -124,6 +135,7 @@ export default async function HomePage() {
                 <NotebookPen className="size-3.5" /> Your daily diary
               </Chip>
               <h2 className="mt-2 text-2xl font-black">What happened today?</h2>
+              <p className="text-sm font-semibold text-white/80">Speak it — or write it if you&apos;re on the bus.</p>
             </div>
             <Mascot mood={recordedToday ? "cheer" : "listening"} className="-mt-1 -mr-1 h-20" />
           </div>
@@ -139,6 +151,11 @@ export default async function HomePage() {
               Try using <span className="rounded-md bg-sun-300 px-1.5 text-ink">{session.word.term}</span> or{" "}
               <span className="rounded-md bg-sun-300 px-1.5 text-ink">{session.expression.term}</span> when you talk about your day.
             </p>
+            {pendingChallenge && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-sm font-bold text-white/90">
+                <Target className="size-4 shrink-0" /> And tell me how “{pendingChallenge.title}” went!
+              </p>
+            )}
           </div>
           {lastEntry ? (
             <Link href={`/diary/${lastEntry.id}`} className="relative mt-3 flex items-center gap-3 rounded-2xl bg-white/95 p-3 text-ink transition hover:bg-white">
@@ -152,11 +169,20 @@ export default async function HomePage() {
           ) : (
             <p className="relative mt-3 text-sm font-semibold text-white/85">Your first entry will appear here. Don&apos;t worry about mistakes — that&apos;s how we learn.</p>
           )}
-          <ButtonLink href="/diary/record" variant="white" size="lg" className="relative mt-auto w-full translate-y-0 pt-0 text-grape-600 md:mt-5">
-            <Mic className="size-5" /> {recordedToday ? "Record another entry" : "Start recording"}
-          </ButtonLink>
+          <div className="relative mt-auto grid grid-cols-[1fr_auto] gap-2 pt-4 md:mt-5 md:pt-0">
+            <ButtonLink href="/diary/record" variant="white" size="lg" className="w-full text-grape-600">
+              <Mic className="size-5" /> {recordedToday ? "Record again" : "Start recording"}
+            </ButtonLink>
+            <ButtonLink href="/diary/record?mode=write" variant="white" size="lg" className="text-grape-600" aria-label="Write instead">
+              <PenLine className="size-5" /> <span className="hidden sm:inline">Write</span>
+            </ButtonLink>
+          </div>
         </div>
       </section>
+
+      <ChallengesCard mode="today" today={stats.today} current={challenges.current} tomorrow={challenges.tomorrow} suggestions={challengeIdeas} />
+
+      <InstallAppBanner />
 
       {focus && (
         <Card className="flex items-start gap-3 bg-sun-50 ring-sun-100">

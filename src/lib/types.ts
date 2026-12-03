@@ -87,6 +87,8 @@ export type EntryStatus = "uploaded" | "transcribing" | "analyzing" | "ready" | 
 
 export type DiaryEntry = {
   id: string;
+  input_type: "audio" | "text";
+  goals_mentioned: string[];
   entry_date: string;
   title: string | null;
   audio_path: string | null;
@@ -101,6 +103,18 @@ export type DiaryEntry = {
   mood: string | null;
   estimated_level: string | null;
   used_terms: string[];
+  created_at: string;
+};
+
+export type Challenge = {
+  id: string;
+  title: string;
+  for_date: string;
+  kind: "life" | "english";
+  source: "manual" | "diary" | "suggested";
+  source_entry_id: string | null;
+  status: "pending" | "done" | "skipped";
+  completed_at: string | null;
   created_at: string;
 };
 

@@ -3,18 +3,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, computeStreak, longestStreak, todayIn } from "../dates";
 import type { Profile } from "../types";
 
-export type DayActivity = { date: string; learned: number; diaryMinutes: number; entries: number };
+export type DayActivity = { date: string; learned: number; diaryMinutes: number; entries: number; diaryUnits: number; challenges: number };
 
 export async function getStats(supabase: SupabaseClient, profile: Profile) {
   const today = todayIn(profile.timezone);
   const since = addDays(today, -7 * 13);
 
-  const [sessionsRes, entriesRes, vocabRes, levelsRes] = await Promise.all([
+  const [sessionsRes, entriesRes, vocabRes, levelsRes, challengesRes] = await Promise.all([
     supabase
       .from("daily_sessions")
       .select("session_date, word_done, expression_done, review_done, mistake_done")
       .eq("user_id", profile.id),
-    supabase.from("diary_entries").select("entry_date, duration_seconds, status").eq("user_id", profile.id),
+    supabase.from("diary_entries").select("entry_date, duration_seconds, status, input_type").eq("user_id", profile.id),
     supabase.from("vocabulary_items").select("kind, status, created_at").eq("user_id", profile.id),
     supabase
       .from("diary_entries")
@@ -23,12 +23,13 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
       .not("estimated_level", "is", null)
       .order("entry_date", { ascending: true })
       .limit(60),
+    supabase.from("challenges").select("for_date, status, completed_at").eq("user_id", profile.id).eq("status", "done"),
   ]);
 
   const byDay = new Map<string, DayActivity>();
   const get = (d: string) => {
     let a = byDay.get(d);
-    if (!a) byDay.set(d, (a = { date: d, learned: 0, diaryMinutes: 0, entries: 0 }));
+    if (!a) byDay.set(d, (a = { date: d, learned: 0, diaryMinutes: 0, entries: 0, diaryUnits: 0, challenges: 0 }));
     return a;
   };
 
@@ -37,23 +38,29 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
     if (n) get(s.session_date).learned += n;
   }
   let totalSeconds = 0;
+  let writtenEntries = 0;
   for (const e of entriesRes.data ?? []) {
     const a = get(e.entry_date);
     a.entries += 1;
     a.diaryMinutes += e.duration_seconds / 60;
+    // A written entry counts as one unit; spoken entries count one unit per started minute.
+    a.diaryUnits += e.input_type === "text" ? 1 : Math.max(1, Math.ceil(e.duration_seconds / 60));
+    if (e.input_type === "text") writtenEntries += 1;
     totalSeconds += e.duration_seconds;
   }
+  const challengesDone = (challengesRes.data ?? []).length;
+  for (const c of challengesRes.data ?? []) get(c.for_date).challenges += 1;
 
-  const activeDates = new Set([...byDay.values()].filter((a) => a.learned || a.entries).map((a) => a.date));
+  const activeDates = new Set([...byDay.values()].filter((a) => a.learned || a.entries || a.challenges).map((a) => a.date));
   const vocab = vocabRes.data ?? [];
 
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(today, i - 6);
-    return byDay.get(d) ?? { date: d, learned: 0, diaryMinutes: 0, entries: 0 };
+    return byDay.get(d) ?? { date: d, learned: 0, diaryMinutes: 0, entries: 0, diaryUnits: 0, challenges: 0 };
   });
   const heatmap = Array.from({ length: 7 * 13 }, (_, i) => {
     const d = addDays(since, i + 1);
-    return byDay.get(d) ?? { date: d, learned: 0, diaryMinutes: 0, entries: 0 };
+    return byDay.get(d) ?? { date: d, learned: 0, diaryMinutes: 0, entries: 0, diaryUnits: 0, challenges: 0 };
   });
   const last30 = Array.from({ length: 30 }, (_, i) => addDays(today, -i));
   const consistency = Math.round((last30.filter((d) => activeDates.has(d)).length / 30) * 100);
@@ -64,6 +71,8 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
     longestStreak: longestStreak(activeDates),
     activeToday: activeDates.has(today),
     totalEntries: (entriesRes.data ?? []).length,
+    writtenEntries,
+    challengesDone,
     totalMinutes: Math.round(totalSeconds / 60),
     wordsLearned: vocab.filter((v) => v.kind === "word").length,
     expressionsLearned: vocab.filter((v) => v.kind === "expression").length,

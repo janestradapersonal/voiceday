@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, Mic, Search } from "lucide-react";
+import { CalendarDays, Clock, Mic, PenLine, Search } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { ButtonLink, Card, Chip, PageHeader } from "@/components/ui";
@@ -28,7 +28,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
 
   let req = supabase
     .from("diary_entries")
-    .select("id, entry_date, title, duration_seconds, status, summary, transcript, topics, mood, created_at")
+    .select("id, entry_date, title, duration_seconds, status, summary, transcript, topics, mood, created_at, input_type")
     .eq("user_id", profile.id)
     .order("created_at", { ascending: false })
     .limit(200);
@@ -50,7 +50,12 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
       <PageHeader
         title="My Diary"
         subtitle="Your story, in your own voice."
-        action={<ButtonLink href="/diary/record" variant="grape" className="hidden sm:inline-flex"><Mic className="size-5" /> Record</ButtonLink>}
+        action={
+          <div className="hidden gap-2 sm:flex">
+            <ButtonLink href="/diary/record?mode=write" variant="soft"><PenLine className="size-5" /> Write</ButtonLink>
+            <ButtonLink href="/diary/record" variant="grape"><Mic className="size-5" /> Record</ButtonLink>
+          </div>
+        }
       />
 
       {deleted && <p className="mb-4 rounded-2xl bg-leaf-100 px-4 py-2.5 text-sm font-bold text-leaf-700">Entry deleted, including its audio.</p>}
@@ -69,7 +74,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
         <Card className="flex flex-col items-center py-12 text-center">
           <Mascot mood={query ? "listening" : "happy"} className="h-28" />
           <h2 className="mt-4 text-xl font-black">{query ? "No entries found" : "Your diary is waiting for its first story"}</h2>
-          <p className="mt-1 max-w-sm text-ink-soft">{query ? "Try another word." : "Record a minute or two about your day. You'll get gentle feedback and a memory to keep."}</p>
+          <p className="mt-1 max-w-sm text-ink-soft">{query ? "Try another word." : "Speak or write a few lines about your day. You'll get gentle feedback and a memory to keep."}</p>
           {!query && <ButtonLink href="/diary/record" variant="grape" className="mt-5"><Mic className="size-5" /> Record my first entry</ButtonLink>}
         </Card>
       ) : (
@@ -89,11 +94,15 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
                             <div className="text-xs font-extrabold text-muted">{formatLongDate(e.entry_date)}</div>
                             <h3 className="truncate text-lg font-black">{e.title ?? "Untitled entry"}</h3>
                           </div>
-                          <span className="text-2xl" title={e.mood ?? undefined}>{e.mood ? MOOD_EMOJI[e.mood] ?? "📝" : "🎙️"}</span>
+                          <span className="text-2xl" title={e.mood ?? undefined}>{e.mood ? MOOD_EMOJI[e.mood] ?? "📝" : e.input_type === "text" ? "✍️" : "🎙️"}</span>
                         </div>
                         {(e.summary || e.transcript) && <p className="mt-1 line-clamp-2 text-ink-soft">{e.summary ?? e.transcript}</p>}
                         <div className="mt-3 flex flex-wrap gap-1.5">
-                          <Chip tone="grape"><Clock className="size-3" /> {formatDuration(e.duration_seconds)}</Chip>
+                          {e.input_type === "text" ? (
+                            <Chip tone="grape"><PenLine className="size-3" /> Written</Chip>
+                          ) : (
+                            <Chip tone="grape"><Clock className="size-3" /> {formatDuration(e.duration_seconds)}</Chip>
+                          )}
                           {status && <Chip tone={status.tone}>{status.label}</Chip>}
                           {e.topics?.slice(0, 3).map((t) => <Chip key={t}>#{t}</Chip>)}
                         </div>

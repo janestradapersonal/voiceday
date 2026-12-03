@@ -52,7 +52,7 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
   if (!isAIConfigured()) {
     await setStatus(supabase, entryId, {
       status: "awaiting_ai",
-      error_message: "Your recording is saved. AI feedback will be available once the app's OpenAI key is configured.",
+      error_message: entry.input_type === "text" ? "Your entry is saved. AI feedback will be available once the app's OpenAI key is configured." : "Your recording is saved. AI feedback will be available once the app's OpenAI key is configured.",
     });
     return;
   }
@@ -76,8 +76,17 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
     // 2) Analysis
     await setStatus(supabase, entryId, { status: "analyzing", error_message: null });
     const targetTerms = await getTargetTerms(supabase, profile, entry.entry_date);
+    const { data: openChallenges } = await supabase
+      .from("challenges")
+      .select("id, title")
+      .eq("user_id", profile.id)
+      .eq("status", "pending")
+      .lte("for_date", entry.entry_date)
+      .gte("for_date", addDays(entry.entry_date, -3));
     const analysis = await analyzeDiaryEntry({
       transcript,
+      inputType: entry.input_type ?? "audio",
+      challenges: (openChallenges ?? []).map((c) => c.title),
       level: profile.english_level,
       translationLanguage: profile.translation_language,
       targetTerms,
@@ -132,7 +141,18 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
       }
     }
 
-    // 5) Personal memory: structured fields + optional embedding
+    // 5) Challenges the learner says they completed
+    const done = (openChallenges ?? []).filter((c) =>
+      analysis.completed_challenges.some((t) => t.trim().toLowerCase() === c.title.trim().toLowerCase()),
+    );
+    if (done.length) {
+      await supabase
+        .from("challenges")
+        .update({ status: "done", completed_at: new Date().toISOString() })
+        .in("id", done.map((c) => c.id));
+    }
+
+    // 6) Personal memory: structured fields + optional embedding
     const embedding = await embedText(`${analysis.summary}\n\n${transcript}`);
 
     await setStatus(supabase, entryId, {

@@ -66,6 +66,7 @@ const analysisSchema = z.object({
   strengths: z.array(z.string()).transform((a) => a.slice(0, 3)),
   estimated_level: z.enum(levels),
   used_target_terms: z.array(z.string()),
+  completed_challenges: z.array(z.string()),
   summary: z.string(),
   topics: z.array(z.string()).transform((a) => a.slice(0, 6)),
   people: z.array(z.string()),
@@ -82,7 +83,7 @@ const analysisJsonSchema = {
   additionalProperties: false,
   required: [
     "title", "corrected_text", "natural_text", "mistakes", "vocabulary", "encouragement", "strengths",
-    "estimated_level", "used_target_terms", "summary", "topics", "people", "places", "goals_mentioned", "mood",
+    "estimated_level", "used_target_terms", "completed_challenges", "summary", "topics", "people", "places", "goals_mentioned", "mood",
   ],
   properties: {
     title: { type: "string", description: "Short, warm title for the diary entry (max 6 words)." },
@@ -126,6 +127,7 @@ const analysisJsonSchema = {
     strengths: { ...strArr, description: "Up to 3 specific things the learner did well." },
     estimated_level: { type: "string", enum: levels, description: "Rough CEFR estimate for this single recording." },
     used_target_terms: { ...strArr, description: "Which of the target terms the learner actually used (exact term strings from the list)." },
+    completed_challenges: { ...strArr, description: "Which of the learner's challenges they clearly say they completed (exact challenge strings from the list). Only include a challenge if the entry clearly states it was done." },
     summary: { type: "string", description: "One or two sentences, in third person, summarising what happened (for the learner's personal memory)." },
     topics: { ...strArr, description: "Up to 6 lowercase topic tags, e.g. work, family, sport." },
     people: { ...strArr, description: "People mentioned (names or roles)." },
@@ -137,14 +139,18 @@ const analysisJsonSchema = {
 
 export async function analyzeDiaryEntry(input: {
   transcript: string;
+  inputType: "audio" | "text";
+  challenges: string[];
   level: string | null;
   translationLanguage: string;
   targetTerms: string[];
 }): Promise<DiaryAnalysis> {
   const system = [
-    "You are VoiceDay, a warm and encouraging English tutor reviewing a learner's spoken voice-diary entry.",
+    `You are VoiceDay, a warm and encouraging English tutor reviewing a learner's ${input.inputType === "text" ? "written" : "spoken"} diary entry.`,
     "Rules:",
-    "- The transcript is spoken English: ignore filler words (um, uh), false starts and punctuation issues.",
+    input.inputType === "text"
+      ? "- This entry was typed (often quickly on a phone): correct grammar, vocabulary and important spelling, but ignore missing capitals and casual punctuation."
+      : "- The transcript is spoken English: ignore filler words (um, uh), false starts and punctuation issues.",
     "- Preserve the learner's meaning and personality. The corrected version must stay close to their words; do not make it sound overly advanced.",
     "- Pick only the 3–5 most important, teachable mistakes. Skip tiny issues, especially for beginners.",
     "- Explanations: short, simple English a learner at their level understands.",
@@ -157,8 +163,9 @@ export async function analyzeDiaryEntry(input: {
     `Learner level (self-reported, may be inaccurate): ${input.level ?? "unknown"}`,
     `Translation language for vocabulary: ${languageName(input.translationLanguage)}`,
     `Target terms the learner was encouraged to use today: ${input.targetTerms.length ? input.targetTerms.join(" | ") : "(none)"}`,
+    `The learner's challenges for today: ${input.challenges.length ? input.challenges.join(" | ") : "(none)"}`,
     "",
-    "Transcript:",
+    input.inputType === "text" ? "Diary entry:" : "Transcript:",
     '"""',
     input.transcript,
     '"""',

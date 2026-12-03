@@ -1,4 +1,4 @@
-import { Award, BookOpenText, Clock, Flame, Gem, MessageSquareText, NotebookPen, Target } from "lucide-react";
+import { Award, BookOpenText, Clock, Flame, Gem, MessageSquareText, NotebookPen, Target, Trophy } from "lucide-react";
 import { Card, Chip, PageHeader, ProgressRing, SectionTitle, StatTile } from "@/components/ui";
 import { WeekBars } from "@/components/week-bars";
 import { requireProfile } from "@/lib/data/auth";
@@ -57,12 +57,13 @@ export default async function ProgressPage() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile icon={<Flame className="size-5" />} label="Current streak" value={stats.streak} hint={`Best: ${stats.longestStreak} days`} tone="sun" />
-        <StatTile icon={<NotebookPen className="size-5" />} label="Diary entries" value={stats.totalEntries} tone="grape" />
+        <StatTile icon={<NotebookPen className="size-5" />} label="Diary entries" value={stats.totalEntries} hint={stats.writtenEntries ? `${stats.writtenEntries} written` : undefined} tone="grape" />
         <StatTile icon={<Clock className="size-5" />} label="Minutes recorded" value={stats.totalMinutes} tone="sky" />
         <StatTile icon={<Gem className="size-5" />} label="Vocabulary mastered" value={stats.mastered} tone="leaf" />
         <StatTile icon={<BookOpenText className="size-5" />} label="Words learned" value={stats.wordsLearned} tone="sun" />
         <StatTile icon={<MessageSquareText className="size-5" />} label="Expressions learned" value={stats.expressionsLearned} tone="grape" />
-        <Card className="col-span-2 flex items-center gap-4 p-4">
+        <StatTile icon={<Trophy className="size-5" />} label="Challenges done" value={stats.challengesDone} tone="coral" />
+        <Card className="flex items-center gap-4 p-4">
           <ProgressRing value={stats.consistency / 100} size={64} stroke={8} color="var(--color-leaf-500)">
             <span className="text-sm font-black">{stats.consistency}%</span>
           </ProgressRing>

@@ -1,7 +1,10 @@
-import { ArrowLeft, Check, Clock, Heart, MessageSquareQuote, PartyPopper, Sparkles, Wand2, X } from "lucide-react";
+import { ArrowLeft, Check, Clock, Heart, MessageSquareQuote, PartyPopper, PenLine, Sparkles, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Mascot } from "@/components/brand";
+import { ChallengesCard } from "@/components/challenges-card";
+import { getChallenges } from "@/lib/data/challenges";
+import { todayIn } from "@/lib/dates";
 import { SpeakButton } from "@/components/speak-button";
 import { Card, Chip } from "@/components/ui";
 import { requireProfile } from "@/lib/data/auth";
@@ -27,7 +30,7 @@ function Section({ letter, title, icon, children, tone = "sun" }: { letter: stri
 
 export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
   const { id } = await params;
-  const { supabase } = await requireProfile();
+  const { supabase, profile } = await requireProfile();
   const { data: entry } = await supabase.from("diary_entries").select("*").eq("id", id).maybeSingle<DiaryEntry>();
   if (!entry) notFound();
 
@@ -40,6 +43,14 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
   const mistakes = (mRes.data ?? []) as EntryMistake[];
   const vocab = (vRes.data ?? []) as EntryVocabulary[];
   const ready = entry.status === "ready" && feedback;
+  const today = todayIn(profile.timezone);
+  const challenges = await getChallenges(supabase, profile.id, today);
+  const planSuggestions = [
+    ...(entry.goals_mentioned ?? []).map((g) => ({ title: g.length > 140 ? g.slice(0, 137) + "…" : g, kind: "life" as const })),
+    ...vocab.filter((v) => !v.from_user).slice(0, 1).map((v) => ({ title: `Use “${v.term}” in tomorrow's diary`, kind: "english" as const })),
+    ...(mistakes[0] ? [{ title: `Practise: ${MISTAKE_CATEGORIES[mistakes[0].category]?.label ?? "my top mistake"}`, kind: "english" as const }] : []),
+  ];
+  const isText = entry.input_type === "text";
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -51,7 +62,11 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
           <div className="text-sm font-bold text-white/80">{formatLongDate(entry.entry_date)}</div>
           <EditableTitle entryId={entry.id} title={entry.title} />
           <div className="mt-2 flex flex-wrap gap-2">
-            <Chip className="bg-white/20 text-white"><Clock className="size-3.5" /> {formatDuration(entry.duration_seconds)}</Chip>
+            {isText ? (
+              <Chip className="bg-white/20 text-white"><PenLine className="size-3.5" /> Written</Chip>
+            ) : (
+              <Chip className="bg-white/20 text-white"><Clock className="size-3.5" /> {formatDuration(entry.duration_seconds)}</Chip>
+            )}
             {entry.word_count ? <Chip className="bg-white/20 text-white">{entry.word_count} words</Chip> : null}
             {entry.topics?.map((t) => <Chip key={t} className="bg-white/15 text-white">#{t}</Chip>)}
           </div>
@@ -95,7 +110,7 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
       )}
 
       {entry.transcript && (
-        <Section letter="A" title="What you said" icon={<MessageSquareQuote className="size-5" />} tone="sky">
+        <Section letter="A" title={isText ? "What you wrote" : "What you said"} icon={<MessageSquareQuote className="size-5" />} tone="sky">
           <p className="leading-relaxed whitespace-pre-line text-ink-soft">{entry.transcript}</p>
         </Section>
       )}
@@ -168,6 +183,10 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
             )}
           </Section>
         </>
+      )}
+
+      {entry.entry_date >= today && (
+        <ChallengesCard mode="plan" today={today} current={challenges.current} tomorrow={challenges.tomorrow} suggestions={planSuggestions} sourceEntryId={entry.id} />
       )}
 
       <div className="flex justify-end pt-2">

@@ -7,7 +7,7 @@ export function WeekStrip({ week, today }: { week: DayActivity[]; today: string 
   return (
     <div className="flex justify-between gap-1.5">
       {week.map((d) => {
-        const active = d.learned > 0 || d.entries > 0;
+        const active = d.learned > 0 || d.entries > 0 || d.challenges > 0;
         const isToday = d.date === today;
         return (
           <div key={d.date} className="flex flex-1 flex-col items-center gap-1.5">

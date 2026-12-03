@@ -40,7 +40,6 @@ export function Recorder(props: {
   minSeconds: number;
   suggestedSeconds: number;
   prompts: { kind: string; text: string }[];
-  terms: string[];
 }) {
   const router = useRouter();
   const [consented, setConsented] = useState(props.hasConsent);
@@ -393,7 +392,7 @@ export function Recorder(props: {
         <div className="mt-8 w-full space-y-2 text-left">
           <div className="flex items-center gap-1.5 text-sm font-extrabold text-muted"><Lightbulb className="size-4" /> Ideas to talk about</div>
           {props.prompts.map((p) => (
-            <div key={p.text} className={clsx("rounded-2xl px-4 py-3 font-bold", p.kind === "yesterday" ? "bg-grape-50 text-grape-700" : "bg-sun-50 text-sun-700")}>{p.text}</div>
+            <div key={p.text} className={clsx("rounded-2xl px-4 py-3 font-bold", p.kind === "challenge" ? "bg-leaf-50 text-leaf-700" : p.kind === "yesterday" ? "bg-grape-50 text-grape-700" : "bg-sun-50 text-sun-700")}>{p.text}</div>
           ))}
           <div className="rounded-2xl bg-white px-4 py-3 font-semibold text-ink-soft ring-1 ring-line">What was the best moment of your day? Who did you talk to? What are you looking forward to tomorrow?</div>
         </div>
