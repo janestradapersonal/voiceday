@@ -52,7 +52,7 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
   if (!isAIConfigured()) {
     await setStatus(supabase, entryId, {
       status: "awaiting_ai",
-      error_message: entry.input_type === "text" ? "Your entry is saved. AI feedback will be available once the app's OpenAI key is configured." : "Your recording is saved. AI feedback will be available once the app's OpenAI key is configured.",
+      error_message: `Your ${entry.input_type === "text" ? "entry" : "recording"} is saved. AI feedback will be available once the app's AI key is configured.`,
     });
     return;
   }

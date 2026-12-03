@@ -1,7 +1,7 @@
 /**
  * Curated learning library (hand-written, Spanish translations).
  * Used when AI generation is not configured or fails, so the daily session
- * always has trustworthy content. With OPENAI_API_KEY set, the daily session
+ * always has trustworthy content. With an AI key set, the daily session
  * is generated and personalised by AI and this library is the fallback.
  */
 import type { DailyExpression, DailyMistake, DailyWord } from "../types";

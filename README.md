@@ -9,7 +9,7 @@ VoiceDay is a voice diary that helps you improve your English every day. You tal
 | Area | What works |
 |---|---|
 | **Auth & onboarding** | Email and password sign-up (Supabase Auth), plus a 5-question onboarding with an optional 12-question placement test |
-| **Daily English** | A word, an expression, a review and a common mistake every day. With OpenAI the lesson is generated for your level, goals and recent diary topics. Without it, the lesson comes from a hand-written library (Spanish translations) |
+| **Daily English** | A word, an expression, a review and a common mistake every day. With an AI key the lesson is generated for your level, goals and recent diary topics. Without it, the lesson comes from a hand-written library (Spanish translations) |
 | **Vocabulary bank** | Search and filters, mark words as known or difficult, browser text-to-speech pronunciation, spaced repetition (SM-2 style) and a practice deck for due words |
 | **Voice diary** | Recording with MediaRecorder: live waveform, pause and resume, cancel, playback before sending, and limits you can set. Audio goes to a **private** Supabase Storage bucket |
 | **AI feedback** | Transcription → corrected version (with a word diff) → more natural English → 3–5 key mistakes → vocabulary you can save → encouragement. The output is strict JSON checked with zod |
@@ -20,7 +20,7 @@ VoiceDay is a voice diary that helps you improve your English every day. You tal
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS v4 · Supabase (Auth, Postgres + RLS, Storage, pgvector) · OpenAI (`gpt-4o-mini-transcribe`, `gpt-5.4-mini`, `text-embedding-3-small`) · zod · lucide-react
+Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS v4 · Supabase (Auth, Postgres + RLS, Storage, pgvector) · AI via the OpenAI SDK: **Groq** (free tier: `whisper-large-v3-turbo`, `openai/gpt-oss-120b`) or **OpenAI** (`gpt-4o-mini-transcribe`, `gpt-5.4-mini`, `text-embedding-3-small`) · zod · lucide-react
 
 ```
 src/
@@ -31,7 +31,7 @@ src/
     login, signup, onboarding, setup, auth/callback
   components/       design system (ui.tsx), brand (logo + Pip the mascot), nav
   lib/
-    ai/             OpenAI service layer (client, diary analysis, daily lessons)
+    ai/             AI service layer (Groq or OpenAI) (client, diary analysis, daily lessons)
     data/           server data access (auth, daily session, stats, diary pipeline)
     content/        curated library + placement test
     srs.ts          spaced repetition scheduler
@@ -45,16 +45,16 @@ supabase/migrations/0001_init.sql
 2. **Supabase:** create a project at [supabase.com](https://supabase.com). In the **SQL editor**, run `supabase/migrations/0001_init.sql`. It creates the tables, RLS policies, the private `diary-audio` bucket and its policies, and the helper functions.
    - Under Authentication → URL Configuration, add `http://localhost:3000/auth/callback` to the redirect URLs.
    - (Optional, for local testing) turn off "Confirm email" so you can sign in right away.
-3. **Environment:** `cp .env.example .env.local`, then fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `OPENAI_API_KEY`.
+3. **Environment:** `cp .env.example .env.local`, then fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and an AI key: `GROQ_API_KEY` (free, console.groq.com) or `OPENAI_API_KEY` (paid).
 4. **Run:** `npm run dev` and open http://localhost:3000
 
-The app shows a `/setup` page until Supabase is configured. Without `OPENAI_API_KEY`, everything except AI still works: recordings are saved and marked *waiting for AI*, and daily lessons come from the built-in library. Nothing pretends to be processed.
+The app shows a `/setup` page until Supabase is configured. Without an AI key, everything except AI still works: recordings are saved and marked *waiting for AI*, and daily lessons come from the built-in library. Nothing pretends to be processed.
 
 ## Security notes
 
 - No service-role key is needed. Every server call uses the signed-in user's session, so Postgres RLS enforces isolation.
 - Audio lives at `diary-audio/<user_id>/<entry_id>.<ext>`. Storage policies only allow access to your own folder, and playback uses 10-minute signed URLs.
-- The OpenAI key is only read on the server. The AI prompt treats transcripts as data and ignores any instructions inside them.
+- The AI key is only read on the server. The AI prompt treats transcripts as data and ignores any instructions inside them.
 - Deleting an entry removes its audio file and cascades to its feedback, mistakes and suggestions.
 
 ## Roadmap (after the MVP)

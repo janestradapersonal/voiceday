@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default function SetupPage() {
   const checks = [
     { ok: isSupabaseConfigured(), label: "Supabase (auth, database, private storage)", env: "NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY", required: true },
-    { ok: isAIConfigured(), label: "OpenAI (transcription, feedback, daily lessons)", env: "OPENAI_API_KEY", required: false },
+    { ok: isAIConfigured(), label: "AI (transcription, feedback, daily lessons) — Groq is free", env: "GROQ_API_KEY or OPENAI_API_KEY", required: false },
   ];
   return (
     <div className="mx-auto max-w-2xl px-5 py-12">

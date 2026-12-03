@@ -182,8 +182,10 @@ export async function analyzeDiaryEntry(input: {
 // ─── Embeddings (personal memory) ───────────────────────────────────────────
 export async function embedText(text: string): Promise<number[] | null> {
   try {
+    const model = models.embedding();
+    if (!model) return null;
     const openai = getOpenAI();
-    const res = await openai.embeddings.create({ model: models.embedding(), input: text.slice(0, 8000) });
+    const res = await openai.embeddings.create({ model, input: text.slice(0, 8000) });
     const vec = res.data[0]?.embedding;
     return vec && vec.length === 1536 ? vec : null;
   } catch {

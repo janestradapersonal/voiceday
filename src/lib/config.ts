@@ -3,7 +3,7 @@ export function isSupabaseConfigured() {
 }
 
 export function isAIConfigured() {
-  return Boolean(process.env.OPENAI_API_KEY);
+  return Boolean(process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY);
 }
 
 export const RECORDING_LIMITS = {
@@ -13,4 +13,4 @@ export const RECORDING_LIMITS = {
 };
 
 export const AUDIO_BUCKET = "diary-audio";
-export const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // OpenAI transcription limit
+export const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // transcription upload limit (OpenAI & Groq)

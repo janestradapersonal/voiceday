@@ -239,7 +239,7 @@ export function Recorder(props: {
           <h1 className="mt-4 text-2xl font-black">Before your first recording</h1>
           <ul className="mt-4 space-y-3 text-left text-ink-soft">
             <li className="flex gap-3"><Lock className="mt-0.5 size-5 shrink-0 text-leaf-600" /><span>Your recordings are stored privately. Only you can listen to them.</span></li>
-            <li className="flex gap-3"><Mic className="mt-0.5 size-5 shrink-0 text-grape-600" /><span>To give you feedback, the audio is sent securely to our AI provider (OpenAI) for transcription and correction. It is not used to train their models via the API.</span></li>
+            <li className="flex gap-3"><Mic className="mt-0.5 size-5 shrink-0 text-grape-600" /><span>To give you feedback, the audio is sent securely to our AI provider for transcription and correction. It is not used to train their models via the API.</span></li>
             <li className="flex gap-3"><X className="mt-0.5 size-5 shrink-0 text-coral-500" /><span>You can delete any entry — audio, transcript and feedback — at any time.</span></li>
           </ul>
           <Button
@@ -263,7 +263,7 @@ export function Recorder(props: {
     <div className="mx-auto flex max-w-xl flex-col items-center pt-2 text-center">
       {!props.aiConfigured && (
         <p className="mb-4 w-full rounded-2xl bg-sun-100 px-4 py-2.5 text-sm font-bold text-sun-700">
-          AI feedback isn&apos;t configured yet (missing OPENAI_API_KEY). Your recording will be saved, and feedback will be available once it&apos;s set up.
+          AI feedback isn&apos;t configured yet. Your recording will be saved, and feedback will be available once it&apos;s set up.
         </p>
       )}
 

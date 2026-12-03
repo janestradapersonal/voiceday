@@ -16,7 +16,7 @@ export default async function SettingsPage() {
       <SettingsForm profile={profile} />
       <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
         <h2 className="text-lg font-black">AI features</h2>
-        <p className="text-ink-soft">{isAIConfigured() ? "✅ Connected. Transcription, feedback and personalised lessons are active." : "⚠️ Not configured. Add OPENAI_API_KEY on the server to enable transcription and feedback."}</p>
+        <p className="text-ink-soft">{isAIConfigured() ? "✅ Connected. Transcription, feedback and personalised lessons are active." : "⚠️ Not configured. Add GROQ_API_KEY (free) or OPENAI_API_KEY on the server to enable transcription and feedback."}</p>
       </div>
       <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
         <h2 className="mb-1 text-lg font-black">🔥 Streak on the app icon</h2>
