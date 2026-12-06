@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     if (step === "turn") {
       const final = form.get("final") === "true";
       const conversation = [...session.conversation, { role: "user" as const, text: said, seconds }];
-      const reply = ai
+      const out = ai
         ? await pipReply({
             name: profile.display_name?.split(" ")[0] ?? "friend",
             level: profile.english_level,
@@ -80,10 +80,11 @@ export async function POST(request: Request) {
             final,
           })
         : final
-          ? "Great chat! Now let's learn two new words."
-          : FALLBACK_FOLLOW_UPS[conversation.filter((t) => t.role === "user").length % FALLBACK_FOLLOW_UPS.length];
-      patch.conversation = [...conversation, { role: "pip", text: reply }];
-      result = { ...result, reply };
+          ? { reply: "Great chat! Now let's learn two new words.", fix: "", tip: "" }
+          : { reply: FALLBACK_FOLLOW_UPS[conversation.filter((t) => t.role === "user").length % FALLBACK_FOLLOW_UPS.length], fix: "", tip: "" };
+      const userTurn = { ...conversation[conversation.length - 1], ...(out.fix ? { fix: out.fix, tip: out.tip } : {}) };
+      patch.conversation = [...conversation.slice(0, -1), userTurn, { role: "pip", text: out.reply }];
+      result = { ...result, ...out };
     } else if (step === "story") {
       const story: StoryResult = ai
         ? { text: said, ...(await judgeStory({ terms: session.new_terms, said })) }

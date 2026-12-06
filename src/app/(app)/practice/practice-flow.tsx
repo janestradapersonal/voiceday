@@ -101,7 +101,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
         const userTurn = { role: "user" as const, text: payload.text ?? "…" };
         setSession({ ...session, conversation: [...session.conversation, userTurn] });
         const r = await send("turn", payload, { final: String(final) });
-        setSession((s) => s && { ...s, conversation: [...s.conversation.slice(0, -1), { role: "user", text: r.said }, { role: "pip", text: r.reply }] });
+        setSession((s) => s && { ...s, conversation: [...s.conversation.slice(0, -1), { role: "user", text: r.said, ...(r.fix ? { fix: r.fix, tip: r.tip } : {}) }, { role: "pip", text: r.reply }] });
         if (final) setChatClosed(true);
       } else if (phase === "words") {
         const r = (await send("story", payload)) as StoryResult;
@@ -391,8 +391,16 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
                 </div>
               </div>
             ) : (
-              <div key={i} className="flex justify-end">
+              <div key={i} className="flex flex-col items-end gap-1">
                 <div className="max-w-[85%] rounded-3xl rounded-br-md bg-sun-100 px-4 py-3 font-semibold text-ink">{t.text}</div>
+                {t.fix ? (
+                  <div className="max-w-[85%] rounded-2xl bg-leaf-50 px-3 py-2 text-sm ring-1 ring-leaf-200">
+                    <div className="flex items-start gap-1.5 font-bold text-leaf-700"><Check className="mt-0.5 size-4 shrink-0" strokeWidth={3} /> {t.fix} <SpeakButton text={t.fix} label="" /></div>
+                    {t.tip && <p className="mt-0.5 font-semibold text-ink-soft">{t.tip}</p>}
+                  </div>
+                ) : aiConfigured && t.text !== "…" && session.conversation[i + 1] ? (
+                  <div className="text-xs font-extrabold text-leaf-600">✓ Perfect English</div>
+                ) : null}
               </div>
             ),
           )}
