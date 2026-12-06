@@ -15,6 +15,10 @@ VoiceDay is a voice diary that helps you improve your English every day. You tal
 | **AI feedback** | Transcription → corrected version (with a word diff) → more natural English → 3–5 key mistakes → vocabulary you can save → encouragement. The output is strict JSON checked with zod |
 | **Diary ↔ learning** | Recording prompts use today's and yesterday's terms. When you use a term in your diary, it counts as a successful review. Recurring mistake types become a focus area and pick your daily mistake lesson |
 | **History & memory** | Timeline grouped by month and full-text search. You can rename entries and delete them (audio included). Each entry also gets a summary, topics, people, places, goals, mood and a pgvector embedding, ready for a later "ask my diary" feature |
+| **Pip's daily message** | Every day Pip (friend + tutor) writes a short check-in from your recent diary memory: follows up on plans, notices goals you keep postponing, asks 2–3 questions for today's entry. Listen to it or read it. Shows support resources if entries suggest serious distress. Works without AI using a simple template |
+| **Written entries & challenges** | Write instead of speaking (e.g. on the bus). Set small life/English challenges for today or tomorrow; the AI ticks them off when your entry says you did them |
+| **Memories calendar** | One photo per day (private bucket, resized on the device) plus mood, entries and challenges in a month calendar and a day page |
+| **App (PWA)** | Installable on iPhone/Android, offline screen, streak badge on the app icon; Pip looks sad until you show up today |
 | **Progress** | Streaks, a consistency score, weekly bars, a 13-week heatmap, a vocabulary donut chart and estimated level over time (clearly marked as an estimate) |
 | **Privacy** | RLS on every table, per-user storage folders, recording consent, delete all recordings, delete account |
 

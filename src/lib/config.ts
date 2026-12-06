@@ -13,4 +13,6 @@ export const RECORDING_LIMITS = {
 };
 
 export const AUDIO_BUCKET = "diary-audio";
+export const PHOTO_BUCKET = "day-photos";
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // transcription upload limit (OpenAI & Groq)

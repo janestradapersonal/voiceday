@@ -144,7 +144,7 @@ export function Writer({ aiConfigured, prompts, terms, today }: { aiConfigured: 
       <div className="mt-8 space-y-2">
         <div className="flex items-center gap-1.5 text-sm font-extrabold text-muted"><Lightbulb className="size-4" /> Ideas to write about</div>
         {prompts.map((p) => (
-          <div key={p.text} className={clsx("rounded-2xl px-4 py-3 font-bold", p.kind === "challenge" ? "bg-leaf-50 text-leaf-700" : p.kind === "yesterday" ? "bg-grape-50 text-grape-700" : "bg-sun-50 text-sun-700")}>{p.text}</div>
+          <div key={p.text} className={clsx("rounded-2xl px-4 py-3 font-bold", p.kind === "challenge" ? "bg-leaf-50 text-leaf-700" : p.kind === "yesterday" || p.kind === "pip" ? "bg-grape-50 text-grape-700" : "bg-sun-50 text-sun-700")}>{p.text}</div>
         ))}
       </div>
     </div>

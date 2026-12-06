@@ -179,3 +179,21 @@ export const MISTAKE_CATEGORIES: Record<string, { label: string; tip: string }> 
   plurals: { label: "Plurals & countables", tip: "Some nouns are uncountable: information, advice, furniture — never 'informations'." },
   other: { label: "Other", tip: "Read the corrected version aloud once — saying it helps it stick." },
 };
+
+export type DailyCheckin = {
+  id: string;
+  checkin_date: string;
+  message: string;
+  questions: string[];
+  needs_support: boolean;
+  source: "ai" | "template";
+  created_at: string;
+};
+
+export type DayPhoto = {
+  id: string;
+  photo_date: string;
+  path: string;
+  caption: string | null;
+  created_at: string;
+};

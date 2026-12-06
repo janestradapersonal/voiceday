@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/data/auth";
-import { AUDIO_BUCKET } from "@/lib/config";
+import { AUDIO_BUCKET, PHOTO_BUCKET } from "@/lib/config";
 import { GOALS, TRANSLATION_LANGUAGES } from "@/lib/types";
 
 const levelEnum = z.enum(["A1", "A2", "B1", "B2", "C1"]);
@@ -75,29 +75,35 @@ export async function giveRecordingConsent() {
   revalidatePath("/diary/record");
 }
 
-async function removeAllAudio(userId: string) {
+async function removeAllFiles(userId: string) {
   const { supabase } = await requireUser();
-  // List and remove in pages of 100 (Storage API limit per call).
-  for (;;) {
-    const { data } = await supabase.storage.from(AUDIO_BUCKET).list(userId, { limit: 100 });
-    if (!data?.length) break;
-    const { error } = await supabase.storage.from(AUDIO_BUCKET).remove(data.map((f) => `${userId}/${f.name}`));
-    if (error) throw error;
-    if (data.length < 100) break;
+  for (const bucket of [AUDIO_BUCKET, PHOTO_BUCKET]) {
+    // List and remove in pages of 100 (Storage API limit per call).
+    for (;;) {
+      const { data } = await supabase.storage.from(bucket).list(userId, { limit: 100 });
+      if (!data?.length) break;
+      const { error } = await supabase.storage.from(bucket).remove(data.map((f) => `${userId}/${f.name}`));
+      if (error) throw error;
+      if (data.length < 100) break;
+    }
   }
 }
 
 export async function deleteAllDiaryData() {
   const { supabase, user } = await requireUser();
-  await removeAllAudio(user.id);
-  await supabase.from("diary_entries").delete().eq("user_id", user.id);
+  await removeAllFiles(user.id);
+  await Promise.all([
+    supabase.from("diary_entries").delete().eq("user_id", user.id),
+    supabase.from("day_photos").delete().eq("user_id", user.id),
+    supabase.from("daily_checkins").delete().eq("user_id", user.id),
+  ]);
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
 export async function deleteAccount() {
   const { supabase, user } = await requireUser();
-  await removeAllAudio(user.id);
+  await removeAllFiles(user.id);
   const { error } = await supabase.rpc("delete_my_account");
   if (error) return { error: "Could not delete the account. Please try again." };
   await supabase.auth.signOut();

@@ -5,13 +5,9 @@ import { ButtonLink, Card, Chip, PageHeader } from "@/components/ui";
 import { requireProfile } from "@/lib/data/auth";
 import { formatDuration, formatLongDate } from "@/lib/dates";
 import type { DiaryEntry } from "@/lib/types";
+import { MOOD_EMOJI } from "@/lib/moods";
 
 export const metadata = { title: "My Diary" };
-
-const MOOD_EMOJI: Record<string, string> = {
-  happy: "😊", excited: "🤩", calm: "😌", relaxed: "😌", grateful: "🙏", proud: "💪", tired: "😴", stressed: "😣",
-  sad: "😢", anxious: "😟", frustrated: "😤", busy: "🏃", productive: "✅", nostalgic: "🥹", hopeful: "🌤️", neutral: "🙂",
-};
 
 const STATUS_LABEL: Record<string, { label: string; tone: "sun" | "coral" | "sky" }> = {
   uploaded: { label: "Processing", tone: "sky" },
@@ -51,9 +47,10 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
         title="My Diary"
         subtitle="Your story, in your own voice."
         action={
-          <div className="hidden gap-2 sm:flex">
-            <ButtonLink href="/diary/record?mode=write" variant="soft"><PenLine className="size-5" /> Write</ButtonLink>
-            <ButtonLink href="/diary/record" variant="grape"><Mic className="size-5" /> Record</ButtonLink>
+          <div className="flex gap-2">
+            <ButtonLink href="/diary/calendar" variant="soft" aria-label="Memories calendar"><CalendarDays className="size-5" /> <span className="hidden sm:inline">Calendar</span></ButtonLink>
+            <ButtonLink href="/diary/record?mode=write" className="hidden sm:inline-flex" variant="soft"><PenLine className="size-5" /> Write</ButtonLink>
+            <ButtonLink href="/diary/record" variant="grape" className="hidden sm:inline-flex"><Mic className="size-5" /> Record</ButtonLink>
           </div>
         }
       />

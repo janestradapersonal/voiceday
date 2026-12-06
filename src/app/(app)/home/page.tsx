@@ -3,6 +3,8 @@ import { ArrowRight, BookOpenText, CheckCircle2, Circle, Clock, Flame, Lightbulb
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { ChallengesCard } from "@/components/challenges-card";
+import { CheckinCard } from "@/components/checkin-card";
+import { DayPhoto } from "@/components/day-photo";
 import { InstallAppBanner } from "@/components/pwa";
 import { getChallenges } from "@/lib/data/challenges";
 import { ButtonLink, Card, Chip, ProgressRing, SectionTitle, StatTile } from "@/components/ui";
@@ -41,7 +43,10 @@ export default async function HomePage() {
     getFocusCategory(supabase, profile.id),
   ]);
   const lastEntry = (lastEntryRes.data?.[0] ?? null) as DiaryEntry | null;
-  const challenges = await getChallenges(supabase, profile.id, stats.today);
+  const [challenges, { data: todayPhoto }] = await Promise.all([
+    getChallenges(supabase, profile.id, stats.today),
+    supabase.from("day_photos").select("id").eq("user_id", profile.id).eq("photo_date", stats.today).maybeSingle(),
+  ]);
   const challengeIdeas = [
     { title: `Use “${session.word.term}” in a real sentence`, kind: "english" as const },
     { title: "Have a short conversation in English", kind: "english" as const },
@@ -76,6 +81,9 @@ export default async function HomePage() {
           <p className="mt-1 max-w-md text-ink-soft">{motivation(stats.streak, stats.activeToday)}</p>
         </div>
         <Card className="flex items-center gap-4 self-start p-4 md:self-auto">
+          <div className="flex flex-col items-center" title={stats.activeToday ? "Pip is happy: you showed up today!" : "Pip misses you: your streak needs you today"}>
+            <Mascot mood={stats.activeToday ? "cheer" : "sad"} className="h-16" />
+          </div>
           <ProgressRing value={doneToday / totalToday} size={68} stroke={9} color="var(--color-leaf-500)">
             <span className="text-sm font-black">{doneToday}/{totalToday}</span>
           </ProgressRing>
@@ -88,6 +96,8 @@ export default async function HomePage() {
           </div>
         </Card>
       </section>
+
+      <CheckinCard activeToday={stats.activeToday} />
 
       <Card className="p-4 sm:p-5">
         <WeekStrip week={stats.week} today={stats.today} />
@@ -144,6 +154,15 @@ export default async function HomePage() {
               {recordedToday ? <><CheckCircle2 className="size-3.5" /> Recorded today</> : <><Circle className="size-3.5" /> Not recorded yet</>}
             </Chip>
             <Chip className="bg-white/20 text-white"><Clock className="size-3.5" /> Suggested: {suggestedMinutes}–{suggestedMinutes + 2} min</Chip>
+          </div>
+          <div className="relative mt-3">
+            {todayPhoto ? (
+              <Link href="/diary/day/today" className="inline-flex items-center gap-2 rounded-2xl bg-white/20 px-3.5 py-2 text-sm font-extrabold text-white ring-1 ring-white/25 hover:bg-white/30">
+                📸 Today&apos;s photo is saved <ArrowRight className="size-4" />
+              </Link>
+            ) : (
+              <DayPhoto date={stats.today} url={null} caption={null} compact />
+            )}
           </div>
           <div className="relative mt-4 rounded-2xl bg-white/15 p-3.5 ring-1 ring-white/20">
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-white/80"><Lightbulb className="size-3.5" /> Today&apos;s challenge</div>
