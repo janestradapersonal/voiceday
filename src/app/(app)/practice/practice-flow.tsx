@@ -12,7 +12,7 @@ import { canRecord, useVoice } from "./use-voice";
 
 type Phase = "intro" | "review" | "chat" | "words" | "finishing" | "done";
 type Plan = { reviewSeconds: number; chatSeconds: number; storySeconds: number };
-type ReviewOutcome = { said: string; correct: boolean; feedback: string; target: string; mastered?: boolean };
+type ReviewOutcome = { choice: number; correct: boolean; answer: number; explanation: string; mastered?: boolean };
 
 const noopSubscribe = () => () => {};
 const fmt = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
@@ -96,11 +96,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
     setError(null);
     setBusy(true);
     try {
-      if (phase === "review") {
-        const r = (await send("review", payload, { index: String(reviewIndex) })) as ReviewOutcome;
-        setOutcome(r);
-        setSession((s) => s && { ...s, review_items: s.review_items.map((it, i) => (i === reviewIndex ? { ...it, result: { said: r.said, correct: r.correct, feedback: r.feedback } } : it)) });
-      } else if (phase === "chat") {
+      if (phase === "chat") {
         const final = clock.chat >= plan.chatSeconds;
         const userTurn = { role: "user" as const, text: payload.text ?? "…" };
         setSession({ ...session, conversation: [...session.conversation, userTurn] });
@@ -133,6 +129,22 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
         setMode("text");
         setError("I couldn't use the microphone. You can type your answer instead.");
       }
+    }
+  }
+
+  /** Quick check: tap one of the two options. */
+  async function choose(choice: number) {
+    if (!session || busy || outcome) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const r = (await send("review", { seconds: 0 }, { index: String(reviewIndex), choice: String(choice) })) as Omit<ReviewOutcome, "choice">;
+      setOutcome({ ...r, choice });
+      setSession((s) => s && { ...s, review_items: s.review_items.map((it, i) => (i === reviewIndex ? { ...it, result: { choice, correct: r.correct } } : it)) });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -200,7 +212,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
     );
 
   const steps = [
-    { key: "review", label: "Fix 2 mistakes", target: plan.reviewSeconds, value: clock.review, done: phase !== "review" && phase !== "intro" },
+    { key: "review", label: "3 quick checks", target: plan.reviewSeconds, value: clock.review, done: phase !== "review" && phase !== "intro" },
     { key: "chat", label: "Chat with Pip", target: plan.chatSeconds, value: clock.chat, done: ["words", "finishing", "done"].includes(phase) },
     { key: "words", label: "2 new words", target: plan.storySeconds, value: clock.words, done: ["finishing", "done"].includes(phase) },
   ];
@@ -228,7 +240,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
         <p className="mt-1 text-ink-soft">Only 3 minutes a day to keep your streak and really improve.</p>
         <div className="mt-6 grid gap-3 text-left">
           {[
-            { t: "30 s", title: "Fix 2 of your mistakes", d: "Mistakes you made on other days. Let's see if you've learned them!", c: "bg-coral-100/60 text-coral-500" },
+            { t: "30 s", title: "3 quick checks", d: "Right or wrong? Tap the correct sentence — based on mistakes you made before.", c: "bg-coral-100/60 text-coral-500" },
             { t: "2 min", title: "Chat with Pip", d: "Pip asks, you answer. Pip remembers what you told it before.", c: "bg-grape-50 text-grape-600" },
             { t: "30 s", title: "Use 2 new words", d: "Make up a tiny story with them — any story you like.", c: "bg-sun-50 text-sun-700" },
           ].map((s) => (
@@ -280,7 +292,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
         <p className="text-ink-soft">Your streak is safe and Pip is happy. See you tomorrow, {name}!</p>
         <div className="mt-6 grid grid-cols-3 gap-3">
           <div className="rounded-3xl bg-white p-4 shadow-soft ring-1 ring-line">
-            <div className="text-2xl font-black text-leaf-600">{reviewed.filter((r) => r.result?.correct).length}/{reviewed.length || 2}</div>
+            <div className="text-2xl font-black text-leaf-600">{reviewed.filter((r) => r.result?.correct).length}/{reviewed.length || 3}</div>
             <div className="text-xs font-bold text-muted">mistakes fixed</div>
           </div>
           <div className="rounded-3xl bg-white p-4 shadow-soft ring-1 ring-line">
@@ -312,29 +324,45 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
       <div className="mx-auto max-w-xl">
         {progressBar}
         <div className="mb-2 flex items-center justify-between text-sm font-extrabold text-muted">
-          <span>Mistake {reviewIndex + 1} of {session.review_items.length}</span>
+          <span>Question {reviewIndex + 1} of {session.review_items.length}</span>
           <span>{fmt(plan.reviewSeconds - clock.review)}</span>
         </div>
         <div className="rounded-5xl bg-white p-6 shadow-soft ring-1 ring-line">
-          <div className="text-xs font-extrabold text-coral-500 uppercase">How would you say this in English?</div>
-          <p className="mt-2 text-2xl leading-snug font-black">{item.prompt}</p>
-          <details className="mt-3 text-sm font-semibold text-ink-soft">
-            <summary className="flex cursor-pointer items-center gap-1.5 font-extrabold text-grape-600"><Lightbulb className="size-4" /> Hint</summary>
-            <p className="mt-1">{item.mistake_id ? "On another day you said" : "Many learners say"}: <span className="line-through decoration-coral-400">{item.original}</span></p>
-          </details>
-          {outcome ? (
+          <div className="text-xs font-extrabold text-coral-500 uppercase">Right or wrong?</div>
+          <p className="mt-2 text-2xl leading-snug font-black">{item.question}</p>
+          <div className="mt-5 grid gap-3">
+            {item.options.map((opt, i) => {
+              const isAnswer = outcome && i === outcome.answer;
+              const isWrongPick = outcome && i === outcome.choice && !outcome.correct;
+              return (
+                <button
+                  key={i}
+                  onClick={() => choose(i)}
+                  disabled={busy || !!outcome}
+                  className={clsx(
+                    "flex items-center gap-3 rounded-3xl px-5 py-4 text-left text-lg font-bold ring-2 transition",
+                    isAnswer ? "bg-leaf-50 text-leaf-700 ring-leaf-400" : isWrongPick ? "bg-coral-100/60 text-coral-500 ring-coral-400" : "bg-cream ring-line hover:ring-grape-300 active:scale-[0.98]",
+                    outcome && !isAnswer && !isWrongPick && "opacity-50",
+                  )}
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-sm font-black ring-1 ring-line">
+                    {isAnswer ? <Check className="size-4 text-leaf-600" strokeWidth={3} /> : isWrongPick ? <X className="size-4 text-coral-500" strokeWidth={3} /> : String.fromCharCode(65 + i)}
+                  </span>
+                  <span className={clsx(isWrongPick && "line-through decoration-coral-400")}>{opt}</span>
+                </button>
+              );
+            })}
+          </div>
+          {outcome && (
             <div className={clsx("mt-5 rounded-3xl p-4", outcome.correct ? "bg-leaf-50 ring-1 ring-leaf-200" : "bg-sun-50 ring-1 ring-sun-200")}>
               <div className="flex items-center gap-2 text-lg font-black">
-                {outcome.correct ? <><Check className="size-6 text-leaf-600" strokeWidth={3} /> Nailed it!</> : <><X className="size-6 text-sun-600" strokeWidth={3} /> Almost!</>}
+                {outcome.correct ? <><Check className="size-6 text-leaf-600" strokeWidth={3} /> Nailed it!</> : <><Lightbulb className="size-6 text-sun-600" /> Not this time!</>}
+                <SpeakButton text={item.options[outcome.answer]} label="" />
               </div>
-              <p className="mt-1 text-sm text-ink-soft">You said: “{outcome.said}”</p>
-              <p className="mt-1 font-semibold">{outcome.feedback}</p>
-              <div className="mt-2 flex items-center gap-2 font-bold text-leaf-700">✓ {outcome.target} <SpeakButton text={outcome.target} label="" /></div>
+              <p className="mt-1 font-semibold text-ink-soft">{outcome.explanation}</p>
               {outcome.mastered && <p className="mt-2 flex items-center gap-1.5 text-sm font-black text-leaf-700"><Trophy className="size-4" /> Mastered! This one won&apos;t come back.</p>}
               <button onClick={nextReview} className={buttonClass("primary", "md", "mt-4 w-full")}>Next <ArrowRight className="size-5" /></button>
             </div>
-          ) : (
-            <div className="mt-5">{inputArea("Type it in English…")}</div>
           )}
         </div>
         {errorBox}

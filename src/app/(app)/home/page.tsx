@@ -111,7 +111,7 @@ export default async function HomePage() {
               {practice?.status === "completed" ? "Today's 3 minutes: done! 🎉" : "Your 3 minutes today"}
             </h2>
             <div className="mt-3 flex flex-wrap gap-2 text-sm font-extrabold">
-              <span className="rounded-full bg-white/15 px-3 py-1">30 s · Fix 2 mistakes{mistakesToReview ? ` (${mistakesToReview} waiting)` : ""}</span>
+              <span className="rounded-full bg-white/15 px-3 py-1">30 s · 3 quick checks{mistakesToReview ? ` (${mistakesToReview} waiting)` : ""}</span>
               <span className="rounded-full bg-white/15 px-3 py-1">2 min · Chat with Pip</span>
               <span className="rounded-full bg-white/15 px-3 py-1">30 s · 2 new words</span>
             </div>

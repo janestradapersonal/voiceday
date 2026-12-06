@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AIError } from "@/lib/ai/client";
 import { transcribeAudio } from "@/lib/ai/diary";
-import { judgeReview, judgeStory, pipReply } from "@/lib/ai/practice";
+import { judgeStory, pipReply } from "@/lib/ai/practice";
 import { isAIConfigured, MAX_AUDIO_BYTES } from "@/lib/config";
 import { requireProfile } from "@/lib/data/auth";
 import { getPractice, recentMemory, type PracticeSession, type StoryResult } from "@/lib/data/practice";
@@ -14,7 +14,7 @@ const FALLBACK_FOLLOW_UPS = ["That sounds interesting! Tell me more.", "How did 
 
 /**
  * One answer in today's session — spoken (audio) or typed (text).
- * step = review (index 0|1) · turn (chat with Pip; final=true closes the chat) · story (use the 2 new words).
+ * step = review (index + choice, tap to choose) · turn (chat with Pip; final=true closes the chat) · story (use the 2 new words).
  */
 export async function POST(request: Request) {
   const { supabase, profile } = await requireProfile();
@@ -27,6 +27,33 @@ export async function POST(request: Request) {
 
   const session = await getPractice(supabase, profile.id, todayIn(profile.timezone));
   if (!session || session.status === "completed") return NextResponse.json({ error: "No active session for today." }, { status: 409 });
+
+  // Quick check: the learner tapped one of two options — no audio, no AI.
+  if (step === "review") {
+    const index = Number(form.get("index"));
+    const choice = Number(form.get("choice"));
+    const item = session.review_items[index];
+    if (!item || !Array.isArray(item.options) || !(choice === 0 || choice === 1)) return NextResponse.json({ error: "Invalid step." }, { status: 400 });
+    if (item.result) return NextResponse.json({ correct: item.result.correct, answer: item.answer, explanation: item.explanation });
+    const correct = choice === item.answer;
+    let mastered = false;
+    if (item.mistake_id) {
+      const { data: m } = await supabase.from("entry_mistakes").select("review_count, correct_streak").eq("id", item.mistake_id).maybeSingle();
+      if (m) {
+        const streak = correct ? m.correct_streak + 1 : 0;
+        mastered = streak >= 2;
+        await supabase
+          .from("entry_mistakes")
+          .update({ review_count: m.review_count + 1, correct_streak: streak, last_reviewed_at: new Date().toISOString(), mastered_at: mastered ? new Date().toISOString() : null })
+          .eq("id", item.mistake_id);
+      }
+    }
+    await supabase
+      .from("practice_sessions")
+      .update({ review_items: session.review_items.map((r, i) => (i === index ? { ...r, result: { choice, correct } } : r)) })
+      .eq("id", session.id);
+    return NextResponse.json({ correct, answer: item.answer, explanation: item.explanation, mastered });
+  }
 
   try {
     if (audio instanceof Blob && audio.size > 0) {
@@ -41,30 +68,7 @@ export async function POST(request: Request) {
     const patch: Partial<PracticeSession> = { speaking_seconds: session.speaking_seconds + seconds };
     let result: Record<string, unknown> = { said };
 
-    if (step === "review") {
-      const index = Number(form.get("index"));
-      const item = session.review_items[index];
-      if (!item) return NextResponse.json({ error: "Invalid step." }, { status: 400 });
-      const judged = ai
-        ? await judgeReview({ prompt: item.prompt, target: item.target, focus: item.focus, explanation: item.explanation, said })
-        : (() => {
-            const correct = norm(said).includes(norm(item.focus));
-            return { correct, feedback: correct ? "That's right — well done!" : "Not quite. Look at the correct form below." };
-          })();
-      patch.review_items = session.review_items.map((r, i) => (i === index ? { ...r, result: { said, ...judged } } : r));
-      if (item.mistake_id) {
-        const { data: m } = await supabase.from("entry_mistakes").select("review_count, correct_streak").eq("id", item.mistake_id).maybeSingle();
-        if (m) {
-          const streak = judged.correct ? m.correct_streak + 1 : 0;
-          await supabase
-            .from("entry_mistakes")
-            .update({ review_count: m.review_count + 1, correct_streak: streak, last_reviewed_at: new Date().toISOString(), mastered_at: streak >= 2 ? new Date().toISOString() : null })
-            .eq("id", item.mistake_id);
-          result = { ...result, mastered: streak >= 2 };
-        }
-      }
-      result = { ...result, ...judged, target: item.target };
-    } else if (step === "turn") {
+    if (step === "turn") {
       const final = form.get("final") === "true";
       const conversation = [...session.conversation, { role: "user" as const, text: said, seconds }];
       const reply = ai

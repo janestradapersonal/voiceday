@@ -8,7 +8,7 @@ VoiceDay is a voice diary that helps you improve your English every day. You tal
 
 | Area | What works |
 |---|---|
-| **Your 3 minutes (core loop)** | One daily session: **30 s** review of 2 past mistakes as active-recall prompts in your language (2 correct reviews in a row = mastered) → **2 min** spoken chat with Pip, who asks follow-ups using your diary memory (no interruptions; you can type on the bus) → **30 s** mini story with 2 new words (saved to your vocabulary). The chat is saved as a diary entry, and its analysis feeds tomorrow's mistakes. Mistakes are tagged as real `error` or just `naturalness` |
+| **Your 3 minutes (core loop)** | One daily session: **30 s** three quick "which one is correct?" checks built from past mistakes (2 correct reviews in a row = mastered) → **2 min** spoken chat with Pip, who asks follow-ups using your diary memory (no interruptions; you can type on the bus) → **30 s** mini story with 2 new words (saved to your vocabulary). The chat is saved as a diary entry, and its analysis feeds tomorrow's mistakes. Mistakes are tagged as real `error` or just `naturalness` |
 | **Auth & onboarding** | Email and password sign-up (Supabase Auth), plus a 5-question onboarding with an optional 12-question placement test |
 | **Daily English** | A word, an expression, a review and a common mistake every day. With an AI key the lesson is generated for your level, goals and recent diary topics. Without it, the lesson comes from a hand-written library (Spanish translations) |
 | **Vocabulary bank** | Search and filters, mark words as known or difficult, browser text-to-speech pronunciation, spaced repetition (SM-2 style) and a practice deck for due words |
