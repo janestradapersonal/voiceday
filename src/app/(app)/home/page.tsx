@@ -7,6 +7,7 @@ import { CheckinCard } from "@/components/checkin-card";
 import { DayPhoto } from "@/components/day-photo";
 import { InstallAppBanner } from "@/components/pwa";
 import { getChallenges } from "@/lib/data/challenges";
+import { getPractice } from "@/lib/data/practice";
 import { ButtonLink, Card, Chip, ProgressRing, SectionTitle, StatTile } from "@/components/ui";
 import { WeekBars } from "@/components/week-bars";
 import { WeekStrip } from "@/components/week-strip";
@@ -43,8 +44,10 @@ export default async function HomePage() {
     getFocusCategory(supabase, profile.id),
   ]);
   const lastEntry = (lastEntryRes.data?.[0] ?? null) as DiaryEntry | null;
-  const [challenges, { data: todayPhoto }] = await Promise.all([
+  const [challenges, practice, { count: mistakesToReview }, { data: todayPhoto }] = await Promise.all([
     getChallenges(supabase, profile.id, stats.today),
+    getPractice(supabase, profile.id, stats.today),
+    supabase.from("entry_mistakes").select("id", { count: "exact", head: true }).eq("user_id", profile.id).is("mastered_at", null),
     supabase.from("day_photos").select("id").eq("user_id", profile.id).eq("photo_date", stats.today).maybeSingle(),
   ]);
   const challengeIdeas = [
@@ -95,6 +98,41 @@ export default async function HomePage() {
             </div>
           </div>
         </Card>
+      </section>
+
+      {/* The daily 3 minutes */}
+      <section className="relative animate-rise overflow-hidden rounded-5xl bg-gradient-to-br from-grape-500 to-grape-700 p-5 text-white shadow-lift sm:p-7">
+        <div className="absolute -top-16 -right-16 size-56 rounded-full bg-white/10" />
+        <div className="absolute -bottom-20 left-10 size-48 rounded-full bg-white/5" />
+        <div className="relative flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <Chip className="bg-white/20 text-white"><Flame className="size-3.5" /> Only 3 minutes a day</Chip>
+            <h2 className="mt-2 text-3xl font-black tracking-tight">
+              {practice?.status === "completed" ? "Today's 3 minutes: done! 🎉" : "Your 3 minutes today"}
+            </h2>
+            <div className="mt-3 flex flex-wrap gap-2 text-sm font-extrabold">
+              <span className="rounded-full bg-white/15 px-3 py-1">30 s · Fix 2 mistakes{mistakesToReview ? ` (${mistakesToReview} waiting)` : ""}</span>
+              <span className="rounded-full bg-white/15 px-3 py-1">2 min · Chat with Pip</span>
+              <span className="rounded-full bg-white/15 px-3 py-1">30 s · 2 new words</span>
+            </div>
+          </div>
+          <Mascot mood={practice?.status === "completed" ? "cheer" : "listening"} className="hidden h-28 sm:block" />
+        </div>
+        <div className="relative mt-5">
+          {practice?.status === "completed" ? (
+            <div className="flex flex-wrap gap-2">
+              {practice.entry_id && (
+                <ButtonLink href={`/diary/${practice.entry_id}`} variant="white" size="lg" className="text-grape-600">
+                  See today&apos;s corrections <ArrowRight className="size-5" />
+                </ButtonLink>
+              )}
+            </div>
+          ) : (
+            <ButtonLink href="/practice" variant="white" size="lg" className="w-full text-grape-600 sm:w-auto">
+              <Mic className="size-5" /> {practice ? "Continue my 3 minutes" : "Start my 3 minutes"} <ArrowRight className="size-5" />
+            </ButtonLink>
+          )}
+        </div>
       </section>
 
       <CheckinCard activeToday={stats.activeToday} />

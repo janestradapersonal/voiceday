@@ -87,7 +87,7 @@ export type EntryStatus = "uploaded" | "transcribing" | "analyzing" | "ready" | 
 
 export type DiaryEntry = {
   id: string;
-  input_type: "audio" | "text";
+  input_type: "audio" | "text" | "conversation";
   goals_mentioned: string[];
   entry_date: string;
   title: string | null;

@@ -69,23 +69,14 @@ export function CheckinCard({ activeToday }: { activeToday: boolean }) {
         </div>
       )}
 
-      {checkin && checkin.questions.length > 0 && (
-        <div className="relative mt-4">
-          <div className="mb-2 text-xs font-extrabold text-muted uppercase">Tell me in today&apos;s diary</div>
-          <ul className="space-y-2">
-            {checkin.questions.map((q) => (
-              <li key={q}>
-                <Link
-                  href={`/diary/record?mode=write&q=${encodeURIComponent(q)}`}
-                  className="flex items-center gap-3 rounded-2xl bg-grape-50 px-3.5 py-2.5 font-bold text-grape-700 ring-1 ring-grape-100 transition hover:bg-grape-100"
-                >
-                  <span className="min-w-0 flex-1">{q}</span>
-                  <ArrowRight className="size-4 shrink-0" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {checkin && !activeToday && (
+        <Link
+          href="/practice"
+          className="relative mt-4 flex items-center gap-3 rounded-2xl bg-grape-50 px-3.5 py-2.5 font-bold text-grape-700 ring-1 ring-grape-100 transition hover:bg-grape-100"
+        >
+          <span className="min-w-0 flex-1">Answer Pip in your 3 minutes today</span>
+          <ArrowRight className="size-4 shrink-0" />
+        </Link>
       )}
     </section>
   );

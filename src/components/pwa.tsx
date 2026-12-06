@@ -16,6 +16,12 @@ const DISMISS_KEY = "voiceday:install-dismissed";
 export function ServiceWorkerRegister() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
+    if (process.env.NODE_ENV !== "production") {
+      // In development, build files keep the same names: a caching worker would serve stale code.
+      navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
+      caches?.keys().then((keys) => keys.filter((k) => k.startsWith("voiceday-")).forEach((k) => caches.delete(k))).catch(() => {});
+      return;
+    }
     navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
   }, []);
   return null;

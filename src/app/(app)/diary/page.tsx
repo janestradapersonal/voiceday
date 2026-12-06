@@ -91,11 +91,13 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
                             <div className="text-xs font-extrabold text-muted">{formatLongDate(e.entry_date)}</div>
                             <h3 className="truncate text-lg font-black">{e.title ?? "Untitled entry"}</h3>
                           </div>
-                          <span className="text-2xl" title={e.mood ?? undefined}>{e.mood ? MOOD_EMOJI[e.mood] ?? "📝" : e.input_type === "text" ? "✍️" : "🎙️"}</span>
+                          <span className="text-2xl" title={e.mood ?? undefined}>{e.mood ? MOOD_EMOJI[e.mood] ?? "📝" : e.input_type === "text" ? "✍️" : e.input_type === "conversation" ? "💬" : "🎙️"}</span>
                         </div>
                         {(e.summary || e.transcript) && <p className="mt-1 line-clamp-2 text-ink-soft">{e.summary ?? e.transcript}</p>}
                         <div className="mt-3 flex flex-wrap gap-1.5">
-                          {e.input_type === "text" ? (
+                          {e.input_type === "conversation" ? (
+                            <Chip tone="grape">💬 Chat with Pip</Chip>
+                          ) : e.input_type === "text" ? (
                             <Chip tone="grape"><PenLine className="size-3" /> Written</Chip>
                           ) : (
                             <Chip tone="grape"><Clock className="size-3" /> {formatDuration(e.duration_seconds)}</Chip>

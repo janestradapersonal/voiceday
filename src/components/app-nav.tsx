@@ -44,10 +44,10 @@ export function Sidebar({ name, streak }: { name: string; streak: number }) {
         ))}
       </nav>
       <Link
-        href="/diary/record"
+        href="/practice"
         className={clsx(
           "group relative overflow-hidden rounded-3xl bg-grape-500 p-4 text-white shadow-grape transition hover:-translate-y-0.5",
-          pathname.startsWith("/diary/record") && "ring-4 ring-grape-200",
+          pathname.startsWith("/practice") && "ring-4 ring-grape-200",
         )}
       >
         <div className="absolute -top-6 -right-6 size-24 rounded-full bg-white/10" />
@@ -56,8 +56,8 @@ export function Sidebar({ name, streak }: { name: string; streak: number }) {
             <Mic className="size-5" />
           </span>
           <div>
-            <div className="font-black">Record today</div>
-            <div className="text-xs font-semibold text-white/80">Tell your story in English</div>
+            <div className="font-black">Your 3 minutes</div>
+            <div className="text-xs font-semibold text-white/80">Keep your streak today</div>
           </div>
         </div>
       </Link>
@@ -105,11 +105,11 @@ export function BottomNav() {
     <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(env(safe-area-inset-bottom),10px)] lg:hidden">
       <div className="mx-auto flex max-w-md items-end rounded-[28px] bg-white px-2 pt-1.5 pb-1 shadow-lift ring-1 ring-line">
         {left.map((i) => <Item key={i.href} {...i} />)}
-        <Link href="/diary/record" aria-label="Record today's diary" className="relative -mt-7 flex flex-1 flex-col items-center">
+        <Link href="/practice" aria-label="Start your 3 minutes" className="relative -mt-7 flex flex-1 flex-col items-center">
           <span
             className={clsx(
               "grid size-16 place-items-center rounded-full bg-gradient-to-b from-sun-400 to-sun-600 text-white shadow-sun ring-[5px] ring-cream transition active:scale-95",
-              pathname.startsWith("/diary/record") && "from-grape-400 to-grape-600",
+              pathname.startsWith("/practice") && "from-grape-400 to-grape-600",
             )}
           >
             <Mic className="size-7" strokeWidth={2.4} />

@@ -51,6 +51,11 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
     ...(mistakes[0] ? [{ title: `Practise: ${MISTAKE_CATEGORIES[mistakes[0].category]?.label ?? "my top mistake"}`, kind: "english" as const }] : []),
   ];
   const isText = entry.input_type === "text";
+  const isChat = entry.input_type === "conversation";
+  // For chats with Pip, only the learner's lines are corrected.
+  const learnerText = isChat
+    ? (entry.transcript ?? "").split("\n").filter((l) => l.startsWith("Me: ")).map((l) => l.slice(4)).join(" ")
+    : (entry.transcript ?? "");
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -62,7 +67,9 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
           <div className="text-sm font-bold text-white/80">{formatLongDate(entry.entry_date)}</div>
           <EditableTitle entryId={entry.id} title={entry.title} />
           <div className="mt-2 flex flex-wrap gap-2">
-            {isText ? (
+            {isChat ? (
+              <Chip className="bg-white/20 text-white"><MessageSquareQuote className="size-3.5" /> Chat with Pip · {formatDuration(entry.duration_seconds)}</Chip>
+            ) : isText ? (
               <Chip className="bg-white/20 text-white"><PenLine className="size-3.5" /> Written</Chip>
             ) : (
               <Chip className="bg-white/20 text-white"><Clock className="size-3.5" /> {formatDuration(entry.duration_seconds)}</Chip>
@@ -110,7 +117,7 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
       )}
 
       {entry.transcript && (
-        <Section letter="A" title={isText ? "What you wrote" : "What you said"} icon={<MessageSquareQuote className="size-5" />} tone="sky">
+        <Section letter="A" title={isChat ? "Your chat with Pip" : isText ? "What you wrote" : "What you said"} icon={<MessageSquareQuote className="size-5" />} tone="sky">
           <p className="leading-relaxed whitespace-pre-line text-ink-soft">{entry.transcript}</p>
         </Section>
       )}
@@ -119,7 +126,7 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
         <>
           <Section letter="B" title="Corrected version" icon={<Check className="size-5" />} tone="leaf">
             <p className="leading-relaxed">
-              {diffWords(entry.transcript ?? "", feedback.corrected_text).map((p, i) =>
+              {diffWords(learnerText, feedback.corrected_text).map((p, i) =>
                 p.type === "same" ? <span key={i}>{p.text}</span> : p.type === "added" ? (
                   <mark key={i} className="rounded bg-leaf-100 px-0.5 font-bold text-leaf-700">{p.text}</mark>
                 ) : (

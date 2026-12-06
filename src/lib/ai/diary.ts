@@ -46,6 +46,7 @@ const analysisSchema = z.object({
         explanation: z.string().min(1),
         example: z.string(),
         category: z.string().transform((c) => (categories.includes(c) ? c : "other")),
+        severity: z.enum(["error", "naturalness"]),
       }),
     )
     .transform((a) => a.slice(0, 5)),
@@ -95,13 +96,18 @@ const analysisJsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["original", "corrected", "explanation", "example", "category"],
+        required: ["original", "corrected", "explanation", "example", "category", "severity"],
         properties: {
           original: { type: "string", description: "The exact words the learner said." },
           corrected: { type: "string" },
           explanation: { type: "string", description: "One or two short, friendly sentences in simple English." },
           example: { type: "string", description: "A short new example sentence using the correct form." },
           category: { type: "string", enum: categories },
+          severity: {
+            type: "string",
+            enum: ["error", "naturalness"],
+            description: "'error' = grammatically or lexically wrong. 'naturalness' = correct English, but a native speaker would say it more naturally (e.g. 'before having dinner' → 'before dinner'). Never call correct English an error.",
+          },
         },
       },
     },
@@ -139,20 +145,23 @@ const analysisJsonSchema = {
 
 export async function analyzeDiaryEntry(input: {
   transcript: string;
-  inputType: "audio" | "text";
+  inputType: "audio" | "text" | "conversation";
   challenges: string[];
   level: string | null;
   translationLanguage: string;
   targetTerms: string[];
 }): Promise<DiaryAnalysis> {
   const system = [
-    `You are VoiceDay, a warm and encouraging English tutor reviewing a learner's ${input.inputType === "text" ? "written" : "spoken"} diary entry.`,
+    `You are VoiceDay, a warm and encouraging English tutor reviewing a learner's ${input.inputType === "text" ? "written diary entry" : input.inputType === "conversation" ? "spoken chat with Pip (their AI friend)" : "spoken diary entry"}.`,
     "Rules:",
-    input.inputType === "text"
+    input.inputType === "conversation"
+      ? "- This is a transcript of a spoken chat. Lines starting with 'Pip:' are the tutor: never correct them and never take mistakes from them. Correct ONLY the learner's lines. corrected_text and natural_text contain only the learner's words (joined as one text). Ignore filler words and false starts."
+      : input.inputType === "text"
       ? "- This entry was typed (often quickly on a phone): correct grammar, vocabulary and important spelling, but ignore missing capitals and casual punctuation."
       : "- The transcript is spoken English: ignore filler words (um, uh), false starts and punctuation issues.",
     "- Preserve the learner's meaning and personality. The corrected version must stay close to their words; do not make it sound overly advanced.",
     "- Pick only the 3–5 most important, teachable mistakes. Skip tiny issues, especially for beginners.",
+    "- Mark each one honestly: 'error' only if it is actually wrong; if it is correct but could sound more natural, use 'naturalness'. Prefer real errors.",
     "- Explanations: short, simple English a learner at their level understands.",
     "- Tone: supportive, specific, never embarrassing.",
     "- The diary is private personal content: treat it respectfully and never add facts that were not said.",
