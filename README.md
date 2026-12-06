@@ -19,6 +19,7 @@ VoiceDay is a voice diary that helps you improve your English every day. You tal
 | **Written entries & challenges** | Write instead of speaking (e.g. on the bus). Set small life/English challenges for today or tomorrow; the AI ticks them off when your entry says you did them |
 | **Memories calendar** | One photo per day (private bucket, resized on the device) plus mood, entries and challenges in a month calendar and a day page |
 | **App (PWA)** | Installable on iPhone/Android, offline screen, streak badge on the app icon; Pip looks sad until you show up today |
+| **iPhone widget** | Free home-screen widget through the Scriptable app: streak + happy/sad Pip. Settings creates a personal widget key (only its SHA-256 hash is stored); `/api/widget` returns only the streak and today's status via the `widget_status` security-definer function |
 | **Progress** | Streaks, a consistency score, weekly bars, a 13-week heatmap, a vocabulary donut chart and estimated level over time (clearly marked as an estimate) |
 | **Privacy** | RLS on every table, per-user storage folders, recording consent, delete all recordings, delete account |
 
