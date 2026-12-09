@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowRight, Check, Keyboard, Loader2, Mic, PenLine, RotateCcw, Send, Square, Star, Volume2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, Keyboard, Lightbulb, Loader2, Mic, PenLine, RotateCcw, Send, Square, Star, Volume2, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { completeLesson } from "@/app/actions/lessons";
@@ -9,6 +9,7 @@ import { Mascot } from "@/components/brand";
 import { SpeakButton } from "@/components/speak-button";
 import { buttonClass, ProgressBar } from "@/components/ui";
 import type { Exercise, Lesson, Task } from "@/lib/content/lessons";
+import type { TheoryCard } from "@/lib/content/theory";
 import { canRecord, useVoice } from "../../../practice/use-voice";
 
 type Step = "scene" | "rule" | "practice" | "say" | "words" | "write" | "speak" | "done";
@@ -50,9 +51,11 @@ function matchWords(target: string, said: string) {
   return { words, score: words.filter((x) => x.ok).length / Math.max(1, words.length) };
 }
 
-export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; next: { id: string; title: string; emoji: string } | null; aiConfigured: boolean }) {
+export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Lesson; theory: TheoryCard[]; next: { id: string; title: string; emoji: string } | null; aiConfigured: boolean }) {
   const [step, setStep] = useState<Step>("scene");
   const [shownLines, setShownLines] = useState(1);
+  const [card, setCard] = useState(0);
+  const [reviewing, setReviewing] = useState(false);
 
   // Practice: wrong answers come back once at the end.
   const [queue, setQueue] = useState<number[]>(() => lesson.exercises.map((_, i) => i));
@@ -92,7 +95,7 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
 
   const total = lesson.exercises.length;
   const progress =
-    { scene: 0.04, rule: 0.12, practice: 0.18 + 0.47 * (Math.min(pos, total) / total), say: 0.68, words: 0.78, write: 0.86, speak: 0.94, done: 1 }[step];
+    { scene: 0.04, rule: 0.05 + 0.13 * ((card + 1) / (theory.length + 1)), practice: 0.18 + 0.47 * (Math.min(pos, total) / total), say: 0.68, words: 0.78, write: 0.86, speak: 0.94, done: 1 }[step];
 
   function go(s: Step) {
     setError(null);
@@ -270,22 +273,88 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     );
   }
 
-  // ─── 2) The trick ──────────────────────────────────────────────────────────
+  // ─── 2) Theory: bite-size cards, then the cheat sheet ─────────────────────
   if (step === "rule") {
+    const totalCards = theory.length + 1;
+    const isSummary = card >= theory.length;
+    const c = theory[card];
+    const nextCard = () => {
+      if (!isSummary) return setCard(card + 1);
+      if (reviewing) {
+        setReviewing(false);
+        return setStep("done");
+      }
+      go("practice");
+    };
     return (
       <div className="mx-auto max-w-xl">
         {top}
-        <div className="animate-rise rounded-5xl bg-white p-6 shadow-soft ring-1 ring-line">
-          <div className="text-xs font-extrabold text-grape-600 uppercase">The trick</div>
-          <h2 className="mt-1 text-2xl font-black">{lesson.rule.title}</h2>
-          <ul className="mt-4 space-y-3">
-            {lesson.rule.points.map((p) => (
-              <li key={p} className="flex gap-2.5 font-semibold leading-relaxed"><Check className="mt-1 size-4 shrink-0 text-leaf-600" strokeWidth={3} /><Rich text={p} /></li>
+        <div className="mb-2 flex items-center justify-between text-sm font-extrabold text-muted">
+          <span className="flex items-center gap-1.5"><BookOpen className="size-4" /> {isSummary ? "Cheat sheet" : `Theory ${card + 1} of ${theory.length}`}</span>
+          <span className="flex gap-1">
+            {Array.from({ length: totalCards }, (_, i) => (
+              <span key={i} className={clsx("h-1.5 rounded-full transition-all", i === card ? "w-5 bg-grape-500" : i < card ? "w-1.5 bg-grape-300" : "w-1.5 bg-line")} />
             ))}
-          </ul>
-          <p className="mt-4 rounded-3xl bg-coral-100/50 px-4 py-3 text-sm font-semibold text-ink-soft">⚠️ <b className="text-coral-500">Watch out:</b> {lesson.rule.trap}</p>
+          </span>
         </div>
-        <button onClick={() => go("practice")} className={buttonClass("primary", "lg", "mt-5 w-full")}>Let&apos;s practise <ArrowRight className="size-5" /></button>
+
+        <div key={card} className="animate-rise rounded-5xl bg-white p-6 shadow-soft ring-1 ring-line">
+          {isSummary ? (
+            <>
+              <div className="text-xs font-extrabold text-grape-600 uppercase">Remember</div>
+              <h2 className="mt-1 text-2xl font-black">{lesson.rule.title}</h2>
+              <ul className="mt-4 space-y-3">
+                {lesson.rule.points.map((p) => (
+                  <li key={p} className="flex gap-2.5 font-semibold leading-relaxed"><Check className="mt-1 size-4 shrink-0 text-leaf-600" strokeWidth={3} /><Rich text={p} /></li>
+                ))}
+              </ul>
+              <p className="mt-4 rounded-3xl bg-coral-100/50 px-4 py-3 text-sm font-semibold text-ink-soft">⚠️ <b className="text-coral-500">Watch out:</b> {lesson.rule.trap}</p>
+            </>
+          ) : (
+            <>
+              <h2 className="text-2xl font-black">{c.title}</h2>
+              {c.body && <p className="mt-2 leading-relaxed font-semibold text-ink-soft"><Rich text={c.body} /></p>}
+              {c.table && (
+                <div className="mt-4 overflow-x-auto rounded-3xl ring-1 ring-line">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-grape-50 text-xs font-extrabold text-grape-700 uppercase">
+                      <tr>{c.table.head.map((h, i) => <th key={i} className="px-3 py-2">{h}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {c.table.rows.map((r, i) => (
+                        <tr key={i} className="border-t border-line odd:bg-white even:bg-cream/60">
+                          {r.map((cell, j) => <td key={j} className={clsx("px-3 py-2 align-top", j === 0 ? "font-bold" : "font-semibold")}><Rich text={cell} /></td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {c.examples && (
+                <ul className="mt-4 space-y-2">
+                  {c.examples.map((e) => (
+                    <li key={e} className="flex items-center justify-between gap-2 rounded-2xl bg-cream px-3.5 py-2.5 font-semibold">
+                      <Rich text={e} />
+                      <SpeakButton text={plain(e).replace(/\s*\(.*?\)\s*/g, " ").trim()} label="" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {c.tip && (
+                <p className="mt-4 flex gap-2 rounded-3xl bg-sun-50 px-4 py-3 text-sm font-semibold text-ink-soft ring-1 ring-sun-200">
+                  <Lightbulb className="mt-0.5 size-4 shrink-0 text-sun-600" /> <span><Rich text={c.tip} /></span>
+                </p>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="mt-5 flex gap-3">
+          {card > 0 && <button onClick={() => setCard(card - 1)} aria-label="Previous" className={buttonClass("soft", "lg", "px-5")}><ArrowLeft className="size-5" /></button>}
+          <button onClick={nextCard} className={buttonClass("primary", "lg", "flex-1")}>
+            {!isSummary ? <>Next <ArrowRight className="size-5" /></> : reviewing ? "Back to results" : <>Let&apos;s practise <ArrowRight className="size-5" /></>}
+          </button>
+        </div>
       </div>
     );
   }
@@ -583,6 +652,16 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
       </p>
       <div className="mt-6 space-y-3">
         {next && <Link href={`/learn/lessons/${next.id}`} className={buttonClass("primary", "lg", "w-full")}>Next: {next.emoji} {next.title} <ArrowRight className="size-5" /></Link>}
+        <button
+          onClick={() => {
+            setReviewing(true);
+            setCard(0);
+            setStep("rule");
+          }}
+          className={buttonClass("soft", "lg", "w-full")}
+        >
+          <BookOpen className="size-5" /> Review the theory
+        </button>
         <Link href="/learn" className={buttonClass("soft", "lg", "w-full")}>All lessons</Link>
       </div>
     </div>

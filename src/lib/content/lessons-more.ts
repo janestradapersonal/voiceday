@@ -137,7 +137,7 @@ export const MORE_LESSONS: Lesson[] = [
     rule: {
       title: "There is / there are",
       points: ["One thing → **there is** (there's) a bar", "More than one → **there are** two bars", "Questions: **Is there…? Are there any…?** · Negative: **there isn't / there aren't**"],
-      trap: "Spanish uses “hay” for everything. English changes: “There is a park”, “There are many parks” — and never “My city has…” when you mean “there is”.",
+      trap: "Spanish uses “hay” for everything. English changes: “There is a park”, “There are many parks”. Never “In my city have a park” or “Is a park”.",
     },
     exercises: [
       { type: "gap", sentence: "___ a cinema in my town.", options: ["There is", "There are", "It has"], answer: 0, why: "One thing → there is." },
