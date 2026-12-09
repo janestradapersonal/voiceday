@@ -1,17 +1,17 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowRight, Check, Keyboard, Loader2, Mic, RotateCcw, Send, Square, Star, X } from "lucide-react";
+import { ArrowRight, Check, Keyboard, Loader2, Mic, PenLine, RotateCcw, Send, Square, Star, Volume2, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { completeLesson } from "@/app/actions/lessons";
 import { Mascot } from "@/components/brand";
 import { SpeakButton } from "@/components/speak-button";
 import { buttonClass, ProgressBar } from "@/components/ui";
-import type { Exercise, Lesson } from "@/lib/content/lessons";
+import type { Exercise, Lesson, Task } from "@/lib/content/lessons";
 import { canRecord, useVoice } from "../../../practice/use-voice";
 
-type Step = "scene" | "rule" | "practice" | "words" | "turn" | "done";
+type Step = "scene" | "rule" | "practice" | "say" | "words" | "write" | "speak" | "done";
 type Feedback = { correct: boolean; why: string; answer: string };
 type TurnResult = { said: string; usedPattern: boolean; fix: string; tip: string; reply: string };
 
@@ -33,15 +33,22 @@ function Rich({ text, className }: { text: string; className?: string }) {
   return (
     <span className={className}>
       {text.split(/\*\*(.+?)\*\*/g).map((part, i) =>
-        i % 2 ? <mark key={i} className="rounded-md bg-sun-200 px-1 font-black text-ink">{part}</mark> : <span key={i}>{part}</span>,
+        i % 2 ? <mark key={i} className="rounded-md bg-sun-200 px-0.5 font-black text-ink">{part}</mark> : <span key={i}>{part}</span>,
       )}
     </span>
   );
 }
 const plain = (t: string) => t.replace(/\*\*/g, "");
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
 const answerText = (ex: Exercise) =>
   ex.type === "fix" ? ex.fixed : ex.type === "build" ? ex.answer : ex.type === "gap" ? ex.sentence.replace("___", ex.options[ex.answer]) : ex.options[ex.answer];
+
+/** Which words of the target sentence were heard. */
+function matchWords(target: string, said: string) {
+  const heard = new Set(norm(said).split(" "));
+  const words = target.split(" ").map((w) => ({ w, ok: heard.has(norm(w)) || norm(w) === "" }));
+  return { words, score: words.filter((x) => x.ok).length / Math.max(1, words.length) };
+}
 
 export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; next: { id: string; title: string; emoji: string } | null; aiConfigured: boolean }) {
   const [step, setStep] = useState<Step>("scene");
@@ -56,17 +63,22 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
   const [picked, setPicked] = useState<number | null>(null);
   const [built, setBuilt] = useState<number[]>([]);
 
+  // Say it: repeat 2 sentences from the scene out loud.
+  const sayLines = useMemo(() => lesson.scene.lines.filter((l) => l.who !== "Pip").map((l) => plain(l.text)).slice(0, 2), [lesson]);
+  const [sayIndex, setSayIndex] = useState(0);
+  const [heard, setHeard] = useState<string | null>(null);
+
   // Words: match game.
   const [selTerm, setSelTerm] = useState<number | null>(null);
   const [matched, setMatched] = useState<number[]>([]);
   const [miss, setMiss] = useState<number | null>(null);
   const meanings = useMemo(() => shuffle(lesson.words.map((_, i) => i), lesson.id + "w"), [lesson]);
 
-  // Your turn.
+  // Voice + write / speak.
   const voice = useVoice();
   const micSupported = useSyncExternalStore(() => () => {}, canRecord, () => false);
-  const [mode, setMode] = useState<"voice" | "text">("voice");
-  const effectiveMode = micSupported && aiConfigured ? mode : "text";
+  const canSpeak = micSupported && aiConfigured;
+  const [typeInstead, setTypeInstead] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +92,15 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
 
   const total = lesson.exercises.length;
   const progress =
-    step === "scene" ? 0.05 : step === "rule" ? 0.15 : step === "practice" ? 0.2 + 0.55 * (Math.min(pos, total) / total) : step === "words" ? 0.8 : step === "turn" ? 0.9 : 1;
+    { scene: 0.04, rule: 0.12, practice: 0.18 + 0.47 * (Math.min(pos, total) / total), say: 0.68, words: 0.78, write: 0.86, speak: 0.94, done: 1 }[step];
+
+  function go(s: Step) {
+    setError(null);
+    setTurn(null);
+    setText("");
+    setTypeInstead(false);
+    setStep(s);
+  }
 
   function grade(correct: boolean) {
     setFeedback({ correct, why: ex.why, answer: answerText(ex) });
@@ -99,7 +119,7 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     setPicked(null);
     setBuilt([]);
     if (pos + 1 < queue.length) setPos(pos + 1);
-    else setStep("words");
+    else go(sayLines.length ? "say" : "words");
   }
 
   function tapMeaning(m: number) {
@@ -113,18 +133,20 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     }
   }
 
-  async function sendTurn(payload: { blob?: Blob; text?: string }) {
+  async function send(part: "say" | "write" | "speak", payload: { blob?: Blob; text?: string }) {
     setError(null);
     setBusy(true);
     try {
       const fd = new FormData();
       fd.set("lesson", lesson.id);
+      fd.set("part", part);
       if (payload.blob) fd.set("audio", payload.blob, "answer");
       if (payload.text) fd.set("text", payload.text);
       const res = await fetch("/api/lessons/check", { method: "POST", body: fd });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? "Something went wrong. Try again.");
-      setTurn(json);
+      if (part === "say") setHeard(json.said);
+      else setTurn(json);
       setText("");
     } catch (e) {
       setError((e as Error).message);
@@ -133,17 +155,17 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     }
   }
 
-  async function toggleMic() {
+  async function toggleMic(part: "say" | "speak") {
     if (voice.recording) {
       const { blob, seconds } = await voice.stop();
-      if (seconds < 1 || blob.size < 1000) return setError("That was too short — say a full sentence.");
-      await sendTurn({ blob });
+      if (seconds < 1 || blob.size < 1000) return setError("That was too short — say the whole sentence.");
+      await send(part, { blob });
     } else {
       setError(null);
       try {
         await voice.start();
       } catch {
-        setMode("text");
+        setTypeInstead(true);
         setError("I couldn't use the microphone. You can type instead.");
       }
     }
@@ -167,6 +189,48 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     </div>
   );
   const errorBox = error && <p className="mt-3 rounded-2xl bg-coral-100/60 px-4 py-2.5 text-sm font-bold text-coral-500">{error}</p>;
+
+  const micButton = (part: "say" | "speak") => (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        onClick={() => toggleMic(part)}
+        disabled={busy}
+        aria-label={voice.recording ? "Stop and send" : "Start speaking"}
+        className={clsx(
+          "grid size-24 place-items-center rounded-full text-white transition active:scale-95 disabled:opacity-50",
+          voice.recording ? "bg-coral-500" : "bg-grape-500 shadow-[0_5px_0_0_var(--color-grape-700)]",
+        )}
+        style={voice.recording ? { boxShadow: `0 0 0 ${6 + voice.level * 22}px rgb(244 91 58 / 0.18)` } : undefined}
+      >
+        {busy ? <Loader2 className="size-9 animate-spin" /> : voice.recording ? <Square className="size-8 fill-white" /> : <Mic className="size-10" />}
+      </button>
+      <div className="text-sm font-extrabold text-ink-soft">{busy ? "Pip is listening…" : voice.recording ? "Tap to send" : "Tap and speak"}</div>
+    </div>
+  );
+
+  const textBox = (part: "write" | "speak", placeholder: string) => (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) send(part, { text: text.trim() });
+      }}
+      className="flex items-end gap-2"
+    >
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={3}
+        maxLength={600}
+        disabled={busy}
+        placeholder={placeholder}
+        spellCheck={false}
+        className="min-h-14 flex-1 resize-none rounded-2xl border-2 border-line bg-white px-3.5 py-3 font-semibold outline-none focus:border-grape-300"
+      />
+      <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-grape-500 text-white disabled:opacity-40">
+        {busy ? <Loader2 className="size-6 animate-spin" /> : <Send className="size-6" />}
+      </button>
+    </form>
+  );
 
   // ─── 1) Scene ──────────────────────────────────────────────────────────────
   if (step === "scene") {
@@ -199,7 +263,7 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
             ),
           )}
         </div>
-        <button onClick={() => (all ? setStep("rule") : setShownLines(shownLines + 1))} className={buttonClass("primary", "lg", "mt-5 w-full")}>
+        <button onClick={() => (all ? go("rule") : setShownLines(shownLines + 1))} className={buttonClass("primary", "lg", "mt-5 w-full")}>
           {all ? <>Spot the trick <ArrowRight className="size-5" /></> : "Next line"}
         </button>
       </div>
@@ -221,7 +285,7 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
           </ul>
           <p className="mt-4 rounded-3xl bg-coral-100/50 px-4 py-3 text-sm font-semibold text-ink-soft">⚠️ <b className="text-coral-500">Watch out:</b> {lesson.rule.trap}</p>
         </div>
-        <button onClick={() => setStep("practice")} className={buttonClass("primary", "lg", "mt-5 w-full")}>Let&apos;s practise <ArrowRight className="size-5" /></button>
+        <button onClick={() => go("practice")} className={buttonClass("primary", "lg", "mt-5 w-full")}>Let&apos;s practise <ArrowRight className="size-5" /></button>
       </div>
     );
   }
@@ -320,9 +384,7 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
           {feedback && (
             <div className={clsx("mt-5 animate-pop rounded-3xl p-4", feedback.correct ? "bg-leaf-50 ring-1 ring-leaf-200" : "bg-sun-50 ring-1 ring-sun-200")}>
               <div className="text-lg font-black">{feedback.correct ? (combo >= 3 ? `🔥 ${combo} in a row!` : "Nice one! ✨") : "Not quite!"}</div>
-              {!feedback.correct && (
-                <div className="mt-1 flex items-center gap-2 font-bold text-leaf-700">✓ {feedback.answer} <SpeakButton text={feedback.answer} label="" /></div>
-              )}
+              <div className="mt-1 flex items-center gap-2 font-bold text-leaf-700">✓ {feedback.answer} <SpeakButton text={feedback.answer} label="" /></div>
               <p className="mt-1 text-sm font-semibold text-ink-soft">{feedback.why}{!feedback.correct && !isRetry ? " — it'll come back at the end." : ""}</p>
               <button onClick={nextExercise} className={buttonClass("primary", "md", "mt-4 w-full")}>Continue <ArrowRight className="size-5" /></button>
             </div>
@@ -332,7 +394,61 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     );
   }
 
-  // ─── 4) Words: match game ──────────────────────────────────────────────────
+  // ─── 4) Say it out loud ────────────────────────────────────────────────────
+  if (step === "say") {
+    const target = sayLines[sayIndex];
+    const m = heard ? matchWords(target, heard) : null;
+    const last = sayIndex + 1 >= sayLines.length;
+    const nextSay = () => {
+      setHeard(null);
+      setError(null);
+      if (last) go("words");
+      else setSayIndex(sayIndex + 1);
+    };
+    return (
+      <div className="mx-auto max-w-xl">
+        {top}
+        <div className="mb-2 text-sm font-extrabold text-muted">Say it out loud · {sayIndex + 1} of {sayLines.length}</div>
+        <div key={sayIndex} className="animate-rise rounded-5xl bg-white p-6 text-center shadow-soft ring-1 ring-line">
+          <p className="text-2xl leading-snug font-black">
+            {m ? m.words.map((x, i) => <span key={i} className={x.ok ? "text-leaf-600" : "text-coral-500 underline decoration-dotted"}>{x.w} </span>) : target}
+          </p>
+          <div className="mt-3 flex justify-center gap-2">
+            <SpeakButton text={target} label="Listen" rate={0.95} />
+            <SpeakButton text={target} label="Slowly" rate={0.7} />
+          </div>
+          {m && (
+            <p className="mt-4 animate-pop text-lg font-black">
+              {m.score >= 0.85 ? "🎉 Sounds great!" : m.score >= 0.6 ? "👍 Almost — the red words were hard to hear." : "Let's try once more — listen first."}
+            </p>
+          )}
+          {m && <p className="mt-1 text-sm font-semibold text-muted">Pip heard: “{heard}”</p>}
+        </div>
+
+        <div className="mt-6">
+          {canSpeak ? (
+            m ? (
+              <div className="flex gap-3">
+                <button onClick={() => setHeard(null)} className={buttonClass("soft", "lg", "flex-1")}><RotateCcw className="size-5" /> Again</button>
+                <button onClick={nextSay} className={buttonClass("primary", "lg", "flex-[2]")}>{last ? "Next" : "Next sentence"} <ArrowRight className="size-5" /></button>
+              </div>
+            ) : (
+              micButton("say")
+            )
+          ) : (
+            <div className="text-center">
+              <p className="mb-3 text-sm font-semibold text-ink-soft"><Volume2 className="inline size-4" /> Listen, then say it out loud 3 times. Copy the music of the sentence!</p>
+              <button onClick={nextSay} className={buttonClass("primary", "lg", "w-full")}>I said it <Check className="size-5" strokeWidth={3} /></button>
+            </div>
+          )}
+          {canSpeak && !m && <button onClick={nextSay} className="mx-auto mt-4 block text-sm font-extrabold text-muted hover:text-ink">Skip</button>}
+        </div>
+        {errorBox}
+      </div>
+    );
+  }
+
+  // ─── 5) Words: match game ──────────────────────────────────────────────────
   if (step === "words") {
     const done = matched.length === lesson.words.length;
     return (
@@ -349,7 +465,7 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
                 <p className="mt-1 text-sm italic">“{w.example}”</p>
               </div>
             ))}
-            <button onClick={() => setStep("turn")} className={buttonClass("primary", "lg", "mt-2 w-full")}>Your turn <ArrowRight className="size-5" /></button>
+            <button onClick={() => go("write")} className={buttonClass("primary", "lg", "mt-2 w-full")}>Now you: write it <ArrowRight className="size-5" /></button>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
@@ -389,17 +505,23 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     );
   }
 
-  // ─── 5) Your turn ──────────────────────────────────────────────────────────
-  if (step === "turn") {
+  // ─── 6 + 7) Write it, then say it ──────────────────────────────────────────
+  if (step === "write" || step === "speak") {
+    const task: Task = step === "write" ? lesson.write : lesson.speak;
+    const voiceMode = step === "speak" && canSpeak && !typeInstead;
     return (
       <div className="mx-auto max-w-xl">
         {top}
+        <div className="mb-3 flex items-center gap-2 text-sm font-extrabold text-muted">
+          {step === "write" ? <><PenLine className="size-4" /> Write it · 1 of 2</> : <><Mic className="size-4" /> Say it · 2 of 2</>}
+        </div>
         <div className="flex items-end gap-2">
           <Mascot mood="listening" className="h-14 shrink-0" />
           <div className="rounded-3xl rounded-bl-md bg-grape-50 px-4 py-3 text-lg font-bold ring-1 ring-grape-100">
-            {lesson.yourTurn.prompt} <SpeakButton text={lesson.yourTurn.prompt} label="" />
+            {task.prompt} <SpeakButton text={task.prompt} label="" />
           </div>
         </div>
+        <p className="mt-2 ml-16 text-xs font-bold text-muted">Use today&apos;s trick: {lesson.topic}</p>
 
         {turn ? (
           <div className="mt-5 animate-rise space-y-3">
@@ -412,64 +534,31 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
             ) : (
               aiConfigured && <p className="text-right text-sm font-extrabold text-leaf-600">✓ Perfect English{turn.usedPattern ? " — and you used the trick!" : ""}</p>
             )}
+            {aiConfigured && !turn.usedPattern && <p className="text-right text-sm font-bold text-sun-700">Try to use {lesson.topic} next time!</p>}
             <div className="flex items-end gap-2">
               <Mascot mood="cheer" className="h-10 shrink-0" />
               <div className="rounded-3xl rounded-bl-md bg-grape-50 px-4 py-3 font-semibold ring-1 ring-grape-100">{turn.reply}</div>
             </div>
-            <p className="rounded-3xl bg-cream px-4 py-3 text-sm font-semibold text-ink-soft">Pip&apos;s example: “{lesson.yourTurn.example}”</p>
+            <p className="rounded-3xl bg-cream px-4 py-3 text-sm font-semibold text-ink-soft">Pip&apos;s example: “{task.example}” <SpeakButton text={task.example} label="" /></p>
             <div className="flex gap-3">
               <button onClick={() => setTurn(null)} className={buttonClass("soft", "lg", "flex-1")}><RotateCcw className="size-5" /> Again</button>
-              <button onClick={finish} disabled={busy} className={buttonClass("primary", "lg", "flex-[2]")}>{busy ? <Loader2 className="size-5 animate-spin" /> : <>Finish <ArrowRight className="size-5" /></>}</button>
+              {step === "write" ? (
+                <button onClick={() => go("speak")} className={buttonClass("primary", "lg", "flex-[2]")}>Now say it <ArrowRight className="size-5" /></button>
+              ) : (
+                <button onClick={finish} disabled={busy} className={buttonClass("primary", "lg", "flex-[2]")}>{busy ? <Loader2 className="size-5 animate-spin" /> : <>Finish <ArrowRight className="size-5" /></>}</button>
+              )}
             </div>
           </div>
         ) : (
           <div className="mt-6">
-            {effectiveMode === "voice" ? (
-              <div className="flex flex-col items-center gap-2">
-                <button
-                  onClick={toggleMic}
-                  disabled={busy}
-                  aria-label={voice.recording ? "Stop and send" : "Start speaking"}
-                  className={clsx(
-                    "grid size-24 place-items-center rounded-full text-white transition active:scale-95 disabled:opacity-50",
-                    voice.recording ? "bg-coral-500" : "bg-grape-500 shadow-[0_5px_0_0_var(--color-grape-700)]",
-                  )}
-                  style={voice.recording ? { boxShadow: `0 0 0 ${6 + voice.level * 22}px rgb(244 91 58 / 0.18)` } : undefined}
-                >
-                  {busy ? <Loader2 className="size-9 animate-spin" /> : voice.recording ? <Square className="size-8 fill-white" /> : <Mic className="size-10" />}
-                </button>
-                <div className="text-sm font-extrabold text-ink-soft">{busy ? "Pip is listening…" : voice.recording ? "Tap to send" : "Tap and speak"}</div>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (text.trim()) sendTurn({ text: text.trim() });
-                }}
-                className="flex items-end gap-2"
-              >
-                <textarea
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  rows={2}
-                  maxLength={600}
-                  disabled={busy}
-                  placeholder="Write it in English…"
-                  spellCheck={false}
-                  className="min-h-14 flex-1 resize-none rounded-2xl border-2 border-line bg-white px-3.5 py-3 font-semibold outline-none focus:border-grape-300"
-                />
-                <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-grape-500 text-white disabled:opacity-40">
-                  {busy ? <Loader2 className="size-6 animate-spin" /> : <Send className="size-6" />}
-                </button>
-              </form>
-            )}
+            {voiceMode ? micButton("speak") : textBox(step, step === "write" ? "Write it in English…" : "Type what you'd say…")}
             <div className="mt-5 flex items-center justify-center gap-4 text-sm font-extrabold text-muted">
-              {micSupported && aiConfigured && (
-                <button onClick={() => setMode(effectiveMode === "voice" ? "text" : "voice")} className="flex items-center gap-1.5 hover:text-ink">
-                  {effectiveMode === "voice" ? <><Keyboard className="size-4" /> Type instead</> : <><Mic className="size-4" /> Speak instead</>}
+              {step === "speak" && canSpeak && (
+                <button onClick={() => setTypeInstead(!typeInstead)} className="flex items-center gap-1.5 hover:text-ink">
+                  {typeInstead ? <><Mic className="size-4" /> Speak instead</> : <><Keyboard className="size-4" /> Type instead</>}
                 </button>
               )}
-              <button onClick={finish} disabled={busy} className="hover:text-ink">Skip</button>
+              <button onClick={() => (step === "write" ? go("speak") : finish())} disabled={busy} className="hover:text-ink">Skip</button>
             </div>
           </div>
         )}
@@ -478,7 +567,7 @@ export function LessonFlow({ lesson, next, aiConfigured }: { lesson: Lesson; nex
     );
   }
 
-  // ─── 6) Done ───────────────────────────────────────────────────────────────
+  // ─── 8) Done ───────────────────────────────────────────────────────────────
   const stars = result?.stars ?? 0;
   return (
     <div className="mx-auto max-w-md text-center">

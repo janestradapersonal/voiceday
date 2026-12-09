@@ -8,12 +8,16 @@ import { requireProfile } from "@/lib/data/auth";
 
 export const maxDuration = 60;
 
-/** "Your turn" at the end of a lesson: the learner speaks (audio) or types (text) one answer. */
+/**
+ * Practice at the end of a lesson. part = say (repeat a sentence aloud: transcription only)
+ * · write (typed answer) · speak (spoken answer). Audio or text.
+ */
 export async function POST(request: Request) {
   await requireProfile();
   const form = await request.formData().catch(() => null);
   const lesson = form ? getLesson(String(form.get("lesson"))) : null;
-  if (!form || !lesson) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  const part = String(form?.get("part") ?? "speak");
+  if (!form || !lesson || !["say", "write", "speak"].includes(part)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   const audio = form.get("audio");
   let said = String(form.get("text") ?? "").trim().slice(0, 1500);
 
@@ -25,8 +29,10 @@ export async function POST(request: Request) {
       said = await transcribeAudio(await audio.arrayBuffer(), `answer.${ext}`, audio.type || "audio/webm");
     }
     if (!said) return NextResponse.json({ error: "I didn't catch anything. Try again!" }, { status: 422 });
+    if (part === "say") return NextResponse.json({ said });
+    const task = part === "write" ? lesson.write : lesson.speak;
     if (!isAIConfigured()) return NextResponse.json({ said, usedPattern: true, fix: "", tip: "", reply: "Nice! Compare it with Pip's example below." });
-    const r = await checkYourTurn({ topic: lesson.topic, rule: lesson.rule.points.join(" ").replace(/\*\*/g, ""), prompt: lesson.yourTurn.prompt, said });
+    const r = await checkYourTurn({ topic: lesson.topic, rule: lesson.rule.points.join(" ").replace(/\*\*/g, ""), prompt: task.prompt, said });
     return NextResponse.json({ said, ...r });
   } catch (err) {
     console.error("[lessons] check failed", err);

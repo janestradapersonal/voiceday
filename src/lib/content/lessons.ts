@@ -1,3 +1,5 @@
+import { MORE_LESSONS } from "./lessons-more";
+
 /**
  * Lessons: short grammar + vocabulary "episodes" with Pip.
  * Each one: a tiny scene → the trick → quick exercises → 3 words → your turn (speak or type).
@@ -10,22 +12,26 @@ export type Exercise =
   | { type: "build"; prompt: string; answer: string; extra: string[]; why: string }
   | { type: "fix"; sentence: string; wrong: number; fixed: string; why: string };
 
+export type Level = "A1" | "A2" | "B1" | "B2";
+export type Task = { prompt: string; example: string };
+
 export type Lesson = {
   id: string;
   title: string;
   topic: string; // the grammar point, short
   emoji: string;
-  level: "A2" | "B1";
+  level: Level;
   color: "sun" | "grape" | "leaf" | "coral" | "sky";
   categories: string[]; // mistake categories this lesson helps with
   scene: { place: string; lines: { who: string; text: string }[] };
   rule: { title: string; points: string[]; trap: string };
   exercises: Exercise[];
   words: { term: string; meaning: string; example: string }[];
-  yourTurn: { prompt: string; example: string };
+  write: Task; // final practice 1: write a sentence with the grammar
+  speak: Task; // final practice 2: say it out loud
 };
 
-export const LESSONS: Lesson[] = [
+const CORE_LESSONS: Lesson[] = [
   {
     id: "present-simple-continuous",
     title: "Coffee with Pip",
@@ -61,7 +67,8 @@ export const LESSONS: Lesson[] = [
       { term: "a regular", meaning: "someone who often goes to the same place", example: "I'm a regular at this café." },
       { term: "these days", meaning: "in this period of my life", example: "These days I'm working from home." },
     ],
-    yourTurn: { prompt: "Tell Pip one thing you do every week and one thing you're doing these days.", example: "I play padel every Sunday, and these days I'm learning English." },
+    write: { prompt: "Write about your mornings: one routine and one thing that's different this week.", example: "I usually have breakfast at 8, but this week I'm getting up at 6." },
+    speak: { prompt: "Tell Pip one thing you do every week and one thing you're doing these days.", example: "I play padel every Sunday, and these days I'm learning English." },
   },
   {
     id: "past-simple",
@@ -98,7 +105,8 @@ export const LESSONS: Lesson[] = [
       { term: "to stay up", meaning: "to not go to bed", example: "We stayed up talking all night." },
       { term: "exhausted", meaning: "very, very tired", example: "I was exhausted on Sunday." },
     ],
-    yourTurn: { prompt: "What did you do last weekend? Say two things.", example: "I went to the beach and I watched a film with my friends." },
+    write: { prompt: "Write 2 things you did yesterday evening.", example: "Yesterday I cooked pasta and I called my sister." },
+    speak: { prompt: "What did you do last weekend? Say two things.", example: "I went to the beach and I watched a film with my friends." },
   },
   {
     id: "articles",
@@ -135,7 +143,8 @@ export const LESSONS: Lesson[] = [
       { term: "the rent", meaning: "money you pay every month to live somewhere", example: "The rent is really high here." },
       { term: "a flatmate", meaning: "a person you share a flat with", example: "My flatmate cooks amazing pasta." },
     ],
-    yourTurn: { prompt: "Describe your home in two sentences.", example: "I live in a small flat near the beach. The kitchen is my favourite room." },
+    write: { prompt: "Write one thing you love in general and one specific thing in your room.", example: "I love books. The book on my desk is about Japan." },
+    speak: { prompt: "Describe your home in two sentences.", example: "I live in a small flat near the beach. The kitchen is my favourite room." },
   },
   {
     id: "prepositions-time",
@@ -172,7 +181,8 @@ export const LESSONS: Lesson[] = [
       { term: "a layover", meaning: "a stop between two flights", example: "We have a two-hour layover in Paris." },
       { term: "to pack", meaning: "to put your things in a suitcase", example: "I always pack the night before." },
     ],
-    yourTurn: { prompt: "When is your next trip or holiday? Use in, on and at.", example: "I'm going to Paris in April, on the 12th, at 8 in the morning." },
+    write: { prompt: "Write when you usually do sport or see friends, with in, on and at.", example: "I play padel on Tuesdays at 7 in the evening." },
+    speak: { prompt: "When is your next trip or holiday? Use in, on and at.", example: "I'm going to Paris in April, on the 12th, at 8 in the morning." },
   },
   {
     id: "present-perfect",
@@ -209,14 +219,15 @@ export const LESSONS: Lesson[] = [
       { term: "a bucket list", meaning: "things you want to do in your life", example: "Seeing the Northern Lights is on my bucket list." },
       { term: "twice", meaning: "two times", example: "I've been to Paris twice." },
     ],
-    yourTurn: { prompt: "Tell Pip something you've never done but want to do.", example: "I've never been to New York, but it's on my bucket list." },
+    write: { prompt: "Write 2 places you've been to and 1 you haven't.", example: "I've been to Rome and London, but I haven't been to Paris." },
+    speak: { prompt: "Tell Pip something you've never done but want to do.", example: "I've never been to New York, but it's on my bucket list." },
   },
   {
     id: "future",
     title: "Weekend plans",
     topic: "will, going to, I'm meeting",
     emoji: "📅",
-    level: "B1",
+    level: "A2",
     color: "sun",
     categories: ["verb_forms"],
     scene: {
@@ -246,7 +257,8 @@ export const LESSONS: Lesson[] = [
       { term: "to cancel", meaning: "to decide something won't happen", example: "They cancelled the concert." },
       { term: "to look forward to", meaning: "to be excited about something in the future", example: "I'm looking forward to the weekend." },
     ],
-    yourTurn: { prompt: "What are you doing this weekend?", example: "I'm meeting my friends on Saturday and I'm going to play padel." },
+    write: { prompt: "Write one plan and one prediction for next year.", example: "I'm going to move to a new flat. I think it'll be a great year." },
+    speak: { prompt: "What are you doing this weekend?", example: "I'm meeting my friends on Saturday and I'm going to play padel." },
   },
   {
     id: "comparatives",
@@ -283,7 +295,8 @@ export const LESSONS: Lesson[] = [
       { term: "worth it", meaning: "good enough for what you pay", example: "It's expensive, but it's worth it." },
       { term: "a rip-off", meaning: "much too expensive", example: "Ten euros for a coffee? What a rip-off!" },
     ],
-    yourTurn: { prompt: "Compare two cities, two foods or two phones.", example: "Barcelona is bigger than Girona, but Girona is quieter." },
+    write: { prompt: "Write about the best and the worst food for you.", example: "Pizza is the best food. Broccoli is worse than spinach!" },
+    speak: { prompt: "Compare two cities, two foods or two phones.", example: "Barcelona is bigger than Girona, but Girona is quieter." },
   },
   {
     id: "countable-uncountable",
@@ -320,7 +333,8 @@ export const LESSONS: Lesson[] = [
       { term: "leftovers", meaning: "food left after a meal", example: "We had leftovers for lunch." },
       { term: "to run out of", meaning: "to have no more of something", example: "We've run out of milk." },
     ],
-    yourTurn: { prompt: "What's in your fridge right now? Use some, any or a lot of.", example: "There's some cheese and a lot of yogurt, but there isn't any milk." },
+    write: { prompt: "Write your shopping list as one sentence.", example: "I need some bread, a few apples and a little cheese." },
+    speak: { prompt: "What's in your fridge right now? Use some, any or a lot of.", example: "There's some cheese and a lot of yogurt, but there isn't any milk." },
   },
   {
     id: "gerund-infinitive",
@@ -357,7 +371,8 @@ export const LESSONS: Lesson[] = [
       { term: "to apply for", meaning: "to formally ask for a job", example: "I applied for a job in Berlin." },
       { term: "a team player", meaning: "someone who works well with others", example: "I'm a real team player." },
     ],
-    yourTurn: { prompt: "What do you enjoy doing, and what do you want to do this year?", example: "I enjoy cooking, and this year I want to learn to surf." },
+    write: { prompt: "Write what you're good at and what you want to learn.", example: "I'm good at listening, and I want to learn to surf." },
+    speak: { prompt: "What do you enjoy doing, and what do you want to do this year?", example: "I enjoy cooking, and this year I want to learn to surf." },
   },
   {
     id: "conditionals",
@@ -394,8 +409,35 @@ export const LESSONS: Lesson[] = [
       { term: "to treat yourself", meaning: "to buy or do something nice for yourself", example: "I treated myself to a massage." },
       { term: "to daydream", meaning: "to think about nice things that aren't real", example: "I daydream about living by the sea." },
     ],
-    yourTurn: { prompt: "What would you do if you had a free year?", example: "If I had a free year, I'd learn Japanese and travel around Asia." },
+    write: { prompt: "Write what you'll do if it rains this weekend.", example: "If it rains this weekend, I'll stay at home and read." },
+    speak: { prompt: "What would you do if you had a free year?", example: "If I had a free year, I'd learn Japanese and travel around Asia." },
   },
+];
+
+/** The course, in teaching order: from absolute basics (A1) to B2. */
+const COURSE_ORDER = [
+  // A1
+  "to-be", "present-simple", "possessives", "there-is", "can", "questions", "this-that", "frequency",
+  // A2
+  "present-simple-continuous", "articles", "was-were", "past-simple", "past-continuous", "prepositions-time", "prepositions-place",
+  "countable-uncountable", "comparatives", "future", "obligation",
+  // B1
+  "present-perfect", "for-since", "used-to", "gerund-infinitive", "conditionals", "phrasal-verbs", "relative-clauses", "passive",
+  // B2
+  "reported-speech", "third-conditional", "deduction",
+];
+const ALL = [...CORE_LESSONS, ...MORE_LESSONS];
+export const LESSONS: Lesson[] = COURSE_ORDER.map((id) => {
+  const l = ALL.find((x) => x.id === id);
+  if (!l) throw new Error(`Missing lesson ${id}`);
+  return l;
+});
+
+export const LEVELS: { level: Level; name: string; blurb: string }[] = [
+  { level: "A1", name: "Beginner", blurb: "The building blocks: to be, routines, questions" },
+  { level: "A2", name: "Elementary", blurb: "Talk about the past, plans and everyday life" },
+  { level: "B1", name: "Intermediate", blurb: "Experiences, habits and sounding natural" },
+  { level: "B2", name: "Upper-intermediate", blurb: "Stories, regrets and guesses like a native" },
 ];
 
 export const getLesson = (id: string) => LESSONS.find((l) => l.id === id) ?? null;
