@@ -9,8 +9,8 @@ import { Logo } from "./brand";
 const items = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/learn", label: "Learn", short: "Learn", icon: Sparkles },
-  { href: "/diary", label: "My Diary", short: "Diary", icon: NotebookPen },
-  { href: "/progress", label: "My Progress", short: "Progress", icon: LineChart },
+  { href: "/diary", label: "Diary", short: "Diary", icon: NotebookPen },
+  { href: "/progress", label: "Progress", short: "Progress", icon: LineChart },
 ];
 
 function useActive() {
@@ -57,7 +57,7 @@ export function Sidebar({ name, streak }: { name: string; streak: number }) {
           </span>
           <div>
             <div className="font-black">Your 3 minutes</div>
-            <div className="text-xs font-semibold text-white/80">Keep your streak today</div>
+            <div className="text-xs font-semibold text-white/80">Every day</div>
           </div>
         </div>
       </Link>

@@ -7,7 +7,7 @@ import { formatDuration, formatLongDate } from "@/lib/dates";
 import type { DiaryEntry } from "@/lib/types";
 import { MOOD_EMOJI } from "@/lib/moods";
 
-export const metadata = { title: "My Diary" };
+export const metadata = { title: "Diary" };
 
 const STATUS_LABEL: Record<string, { label: string; tone: "sun" | "coral" | "sky" }> = {
   uploaded: { label: "Processing", tone: "sky" },
@@ -44,7 +44,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="My Diary"
+        title="Diary"
         subtitle="Your story, in your own voice."
         action={
           <div className="flex gap-2">
