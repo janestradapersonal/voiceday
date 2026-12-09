@@ -8,7 +8,7 @@ import { Logo } from "./brand";
 
 const items = [
   { href: "/home", label: "Home", icon: Home },
-  { href: "/learn", label: "Daily English", short: "English", icon: Sparkles },
+  { href: "/learn", label: "Learn", short: "Learn", icon: Sparkles },
   { href: "/diary", label: "My Diary", short: "Diary", icon: NotebookPen },
   { href: "/progress", label: "My Progress", short: "Progress", icon: LineChart },
 ];

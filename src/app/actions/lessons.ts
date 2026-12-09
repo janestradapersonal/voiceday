@@ -1,0 +1,47 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getLesson, starsFor } from "@/lib/content/lessons";
+import { requireProfile } from "@/lib/data/auth";
+
+/** Saves a finished lesson (keeps the best result) and adds its 3 words to the vocabulary bank. */
+export async function completeLesson(lessonId: string, wrong: number) {
+  const lesson = getLesson(lessonId);
+  if (!lesson) return { error: "Unknown lesson." };
+  const { supabase, profile } = await requireProfile();
+  const total = lesson.exercises.length;
+  const misses = Math.max(0, Math.min(total, Math.round(Number(wrong) || 0)));
+  const stars = starsFor(misses);
+  const score = total - misses;
+
+  const { data: prev } = await supabase.from("lesson_progress").select("stars, best_score, attempts").eq("user_id", profile.id).eq("lesson_id", lesson.id).maybeSingle();
+  await supabase.from("lesson_progress").upsert({
+    user_id: profile.id,
+    lesson_id: lesson.id,
+    stars: Math.max(stars, prev?.stars ?? 0),
+    best_score: Math.max(score, prev?.best_score ?? 0),
+    total,
+    attempts: (prev?.attempts ?? 0) + 1,
+    completed_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+
+  let added = 0;
+  for (const w of lesson.words) {
+    const { data: existing } = await supabase.from("vocabulary_items").select("id").eq("user_id", profile.id).ilike("term", w.term).maybeSingle();
+    if (existing) continue;
+    const { error } = await supabase.from("vocabulary_items").insert({
+      user_id: profile.id,
+      term: w.term,
+      kind: w.term.includes(" ") ? "expression" : "word",
+      level: lesson.level,
+      meaning: w.meaning,
+      example: w.example,
+      category: "general",
+      source: "lesson",
+    });
+    if (!error) added++;
+  }
+  revalidatePath("/learn");
+  return { stars, score, total, added, firstTime: !prev };
+}
