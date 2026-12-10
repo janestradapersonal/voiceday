@@ -26,6 +26,7 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
     .from("diary_entries")
     .select("id, entry_date, title, duration_seconds, status, summary, transcript, topics, mood, created_at, input_type")
     .eq("user_id", profile.id)
+    .eq("language", profile.target_language ?? "en")
     .order("created_at", { ascending: false })
     .limit(200);
   if (query) {

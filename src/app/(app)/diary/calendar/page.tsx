@@ -25,7 +25,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/diary/c
   const next = m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
 
   const [{ data: entries }, { data: photos }, { data: challenges }] = await Promise.all([
-    supabase.from("diary_entries").select("entry_date, mood").eq("user_id", profile.id).gte("entry_date", first).lte("entry_date", last),
+    supabase.from("diary_entries").select("entry_date, mood").eq("user_id", profile.id).eq("language", profile.target_language ?? "en").gte("entry_date", first).lte("entry_date", last),
     supabase.from("day_photos").select("photo_date, path").eq("user_id", profile.id).gte("photo_date", first).lte("photo_date", last),
     supabase.from("challenges").select("for_date").eq("user_id", profile.id).eq("status", "done").gte("for_date", first).lte("for_date", last),
   ]);

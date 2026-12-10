@@ -19,7 +19,7 @@ export default async function SettingsPage() {
       <PageHeader title="Settings" subtitle={user.email ?? undefined} />
       <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
         <h2 className="mb-1 text-lg font-black">I&apos;m learning</h2>
-        <p className="mb-3 text-ink-soft">Your course, Pip and the corrections switch to this language.</p>
+        <p className="mb-3 text-ink-soft">Your course, Pip, the audio, your notes and your diary all switch to this language.</p>
         <LanguageSwitch current={profile.target_language ?? "en"} />
       </div>
       <SettingsForm profile={profile} />

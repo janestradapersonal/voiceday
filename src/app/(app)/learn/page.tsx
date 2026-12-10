@@ -3,7 +3,6 @@ import Link from "next/link";
 import { courseFor, isPassed, pickNextLesson } from "@/lib/content/lessons";
 import { langOf } from "@/lib/languages";
 import { CoursePath } from "./course-path";
-import { LanguageSwitch } from "@/components/language-switch";
 import { requireProfile } from "@/lib/data/auth";
 import { getFocusCategory } from "@/lib/data/daily";
 
@@ -29,10 +28,6 @@ export default async function LearnPage() {
         <Link href="/learn/vocabulary" className="flex items-center gap-2 rounded-2xl bg-white px-3.5 py-2 text-sm font-extrabold shadow-soft ring-1 ring-line hover:bg-cream-2">
           <BookOpenText className="size-4 text-leaf-600" /> My words <span className="rounded-full bg-leaf-100 px-2 text-leaf-700">{vocabCount.count ?? 0}</span>
         </Link>
-      </div>
-
-      <div className="mb-4">
-        <LanguageSwitch current={profile.target_language ?? "en"} compact />
       </div>
 
       <Link href={`/learn/lessons/${pick.id}`} className="group relative mb-6 flex items-center gap-4 overflow-hidden rounded-5xl bg-gradient-to-br from-sun-400 to-coral-400 p-5 text-white shadow-lift sm:p-6">

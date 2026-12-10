@@ -20,7 +20,7 @@ export default async function DayPage({ params }: PageProps<"/diary/day/[date]">
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date > today) notFound();
 
   const [{ data: entries }, { data: photo }, { data: challenges }, { data: checkin }] = await Promise.all([
-    supabase.from("diary_entries").select("id, title, summary, mood, duration_seconds, input_type, status, created_at").eq("user_id", profile.id).eq("entry_date", date).order("created_at"),
+    supabase.from("diary_entries").select("id, title, summary, mood, duration_seconds, input_type, status, created_at").eq("user_id", profile.id).eq("language", profile.target_language ?? "en").eq("entry_date", date).order("created_at"),
     supabase.from("day_photos").select("*").eq("user_id", profile.id).eq("photo_date", date).maybeSingle<DayPhotoRow>(),
     supabase.from("challenges").select("*").eq("user_id", profile.id).eq("for_date", date).order("created_at"),
     supabase.from("daily_checkins").select("message").eq("user_id", profile.id).eq("checkin_date", date).maybeSingle<Pick<DailyCheckin, "message">>(),

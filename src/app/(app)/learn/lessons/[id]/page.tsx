@@ -17,6 +17,7 @@ export default async function LessonPage({ params }: PageProps<"/learn/lessons/[
   const { supabase, profile } = await requireProfile();
   const { data: rows } = await supabase.from("lesson_progress").select("lesson_id, stars").eq("user_id", profile.id);
   const stars = new Map((rows ?? []).map((r) => [r.lesson_id as string, r.stars as number]));
+  if (langOfLesson(lesson.id) !== (profile.target_language ?? "en")) redirect("/learn"); // only the language you chose
   if (isLessonLocked(lesson, stars)) redirect("/learn"); // strict: finish the previous levels first
   const course = courseFor(langOfLesson(lesson.id));
   const i = course.findIndex((l) => l.id === lesson.id);
