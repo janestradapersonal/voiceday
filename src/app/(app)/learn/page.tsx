@@ -1,6 +1,6 @@
 import { ArrowRight, BookOpenText } from "lucide-react";
 import Link from "next/link";
-import { courseFor } from "@/lib/content/lessons";
+import { courseFor, isPassed, pickNextLesson } from "@/lib/content/lessons";
 import { langOf } from "@/lib/languages";
 import { CoursePath } from "./course-path";
 import { LanguageSwitch } from "@/components/language-switch";
@@ -18,13 +18,9 @@ export default async function LearnPage() {
   ]);
   const LESSONS = courseFor(profile.target_language);
   const stars = new Map((lessonRes.data ?? []).map((r) => [r.lesson_id as string, r.stars as number]));
-  // Recommended: a lesson for your most frequent mistake, otherwise the first one you haven't done.
-  const pick =
-    (focus && LESSONS.find((l) => l.categories.includes(focus.category) && (stars.get(l.id) ?? 0) < 3)) ||
-    LESSONS.find((l) => !stars.has(l.id)) ||
-    LESSONS.find((l) => (stars.get(l.id) ?? 0) < 3) ||
-    LESSONS[0];
-  const doneCount = LESSONS.filter((l) => stars.has(l.id)).length;
+  // Recommended: the first lesson not passed yet in your open levels (your weak spot first).
+  const pick = pickNextLesson(LESSONS, stars, focus?.category);
+  const doneCount = LESSONS.filter((l) => isPassed(stars, l.id)).length;
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -42,7 +38,7 @@ export default async function LearnPage() {
       <Link href={`/learn/lessons/${pick.id}`} className="group relative mb-6 flex items-center gap-4 overflow-hidden rounded-5xl bg-gradient-to-br from-sun-400 to-coral-400 p-5 text-white shadow-lift sm:p-6">
         <span className="grid size-16 shrink-0 place-items-center rounded-3xl bg-white/25 text-4xl">{pick.emoji}</span>
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-extrabold uppercase opacity-85">{stars.has(pick.id) ? "Try again for 3 stars" : "Next lesson"}</div>
+          <div className="text-xs font-extrabold uppercase opacity-85">{isPassed(stars, pick.id) ? "Try again for 3 stars" : stars.has(pick.id) ? "Get 2 stars to pass" : "Next lesson"}</div>
           <div className="text-xl font-black">{pick.title}</div>
           <div className="text-sm font-bold opacity-90">{pick.topic}</div>
         </div>
@@ -51,7 +47,7 @@ export default async function LearnPage() {
 
       <div className="mb-2 flex items-center justify-between px-1">
         <h2 className="text-lg font-black">Your course</h2>
-        <span className="text-sm font-extrabold text-muted">{doneCount}/{LESSONS.length} done</span>
+        <span className="text-sm font-extrabold text-muted">{doneCount}/{LESSONS.length} passed</span>
       </div>
       <CoursePath lessons={LESSONS} stars={stars} nextId={pick.id} />
     </div>

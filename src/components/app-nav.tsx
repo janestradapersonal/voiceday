@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Home, LineChart, Mic, NotebookPen, Settings, Sparkles } from "lucide-react";
+import { BookMarked, Home, Mic, NotebookPen, Settings, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "./brand";
@@ -10,7 +10,7 @@ const items = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/learn", label: "Learn", short: "Learn", icon: Sparkles },
   { href: "/diary", label: "Diary", short: "Diary", icon: NotebookPen },
-  { href: "/progress", label: "Progress", short: "Progress", icon: LineChart },
+  { href: "/notes", label: "My notes", short: "Notes", icon: BookMarked },
 ];
 
 function useActive() {

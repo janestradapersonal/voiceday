@@ -4,7 +4,7 @@ import { Mascot } from "@/components/brand";
 import { CheckinCard } from "@/components/checkin-card";
 import { InstallAppBanner } from "@/components/pwa";
 import { ReminderToggle } from "@/components/reminder-toggle";
-import { courseFor } from "@/lib/content/lessons";
+import { courseFor, isPassed, pickNextLesson } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
 import { getFocusCategory } from "@/lib/data/daily";
 import { getPractice } from "@/lib/data/practice";
@@ -31,12 +31,8 @@ export default async function HomePage() {
   ]);
   const LESSONS = courseFor(profile.target_language);
   const stars = new Map((lessonRows ?? []).map((r) => [r.lesson_id as string, r.stars as number]));
-  const nextLesson =
-    (focus && LESSONS.find((l) => l.categories.includes(focus.category) && (stars.get(l.id) ?? 0) < 3)) ||
-    LESSONS.find((l) => !stars.has(l.id)) ||
-    LESSONS.find((l) => (stars.get(l.id) ?? 0) < 3) ||
-    LESSONS[0];
-  const lessonsDone = LESSONS.filter((l) => stars.has(l.id)).length;
+  const nextLesson = pickNextLesson(LESSONS, stars, focus?.category);
+  const lessonsDone = LESSONS.filter((l) => isPassed(stars, l.id)).length;
   const done = practice?.status === "completed";
   const name = profile.display_name?.split(" ")[0] ?? "friend";
 

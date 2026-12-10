@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { isAIConfigured } from "@/lib/config";
-import { courseFor, getLesson, langOfLesson } from "@/lib/content/lessons";
+import { courseFor, getLesson, isLessonLocked, langOfLesson } from "@/lib/content/lessons";
 import { theoryFor } from "@/lib/content/theory";
 import { requireProfile } from "@/lib/data/auth";
 import { LessonFlow } from "./lesson-flow";
@@ -14,7 +14,10 @@ export default async function LessonPage({ params }: PageProps<"/learn/lessons/[
   const { id } = await params;
   const lesson = getLesson(id);
   if (!lesson) notFound();
-  await requireProfile();
+  const { supabase, profile } = await requireProfile();
+  const { data: rows } = await supabase.from("lesson_progress").select("lesson_id, stars").eq("user_id", profile.id);
+  const stars = new Map((rows ?? []).map((r) => [r.lesson_id as string, r.stars as number]));
+  if (isLessonLocked(lesson, stars)) redirect("/learn"); // strict: finish the previous levels first
   const course = courseFor(langOfLesson(lesson.id));
   const i = course.findIndex((l) => l.id === lesson.id);
   const next = course[i + 1] ?? null;

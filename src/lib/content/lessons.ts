@@ -454,3 +454,34 @@ export const getLesson = (id: string) => LESSONS.find((l) => l.id === id) ?? FRE
 
 /** Stars from mistakes on the first try. */
 export const starsFor = (wrong: number) => (wrong === 0 ? 3 : wrong <= 2 ? 2 : 1);
+
+/** A lesson is passed with 2 or 3 stars (at most 2 mistakes). */
+export const PASS_STARS = 2;
+export const isPassed = (stars: Map<string, number>, id: string) => (stars.get(id) ?? 0) >= PASS_STARS;
+
+/** Strict levels: a level opens only when EVERY lesson of all the levels before it is passed. */
+export function lockedLevels(lessons: Lesson[], stars: Map<string, number>): Set<Level> {
+  const locked = new Set<Level>();
+  let open = true;
+  for (const { level } of levelsFor(lessons)) {
+    if (!open) locked.add(level);
+    if (!lessons.filter((l) => l.level === level).every((l) => isPassed(stars, l.id))) open = false;
+  }
+  return locked;
+}
+
+export const isLessonLocked = (lesson: Lesson, stars: Map<string, number>) => lockedLevels(courseFor(langOfLesson(lesson.id)), stars).has(lesson.level);
+
+/** The lesson to do next: the first one not passed yet (preferring your weak spot), only inside open levels. */
+export function pickNextLesson(lessons: Lesson[], stars: Map<string, number>, focusCategory?: string | null): Lesson {
+  const locked = lockedLevels(lessons, stars);
+  const open = lessons.filter((l) => !locked.has(l.level));
+  const notPassed = open.filter((l) => !isPassed(stars, l.id));
+  return (
+    (focusCategory && notPassed.find((l) => l.categories.includes(focusCategory))) ||
+    notPassed[0] ||
+    (focusCategory && open.find((l) => l.categories.includes(focusCategory) && (stars.get(l.id) ?? 0) < 3)) ||
+    open.find((l) => (stars.get(l.id) ?? 0) < 3) ||
+    open[0]
+  );
+}

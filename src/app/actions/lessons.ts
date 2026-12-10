@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getLesson, langOfLesson, starsFor } from "@/lib/content/lessons";
+import { getLesson, isLessonLocked, langOfLesson, starsFor } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
 
 /** Saves a finished lesson (keeps the best result) and adds its 3 words to the vocabulary bank. */
@@ -9,6 +9,10 @@ export async function completeLesson(lessonId: string, wrong: number) {
   const lesson = getLesson(lessonId);
   if (!lesson) return { error: "Unknown lesson." };
   const { supabase, profile } = await requireProfile();
+  const { data: rows } = await supabase.from("lesson_progress").select("lesson_id, stars").eq("user_id", profile.id);
+  if (isLessonLocked(lesson, new Map((rows ?? []).map((r) => [r.lesson_id as string, r.stars as number])))) {
+    return { error: "This level is locked. Pass every lesson of the previous level first." };
+  }
   const total = lesson.exercises.length;
   const misses = Math.max(0, Math.min(total, Math.round(Number(wrong) || 0)));
   const stars = starsFor(misses);
