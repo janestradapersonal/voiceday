@@ -16,6 +16,7 @@ export default async function PracticePage() {
       aiConfigured={isAIConfigured()}
       plan={PRACTICE_PLAN}
       completed={existing?.status === "completed" ? existing : null}
+      lang={existing?.status === "completed" ? (existing.language ?? "en") : (profile.target_language ?? "en")}
     />
   );
 }

@@ -13,7 +13,9 @@ const langEnum = z.enum(TRANSLATION_LANGUAGES.map((l) => l.code) as [string, ...
 const onboardingSchema = z.object({
   native_language: z.string().min(1).max(40),
   translation_language: langEnum,
-  english_level: levelEnum,
+  target_language: z.enum(["en", "fr"]),
+  english_level: levelEnum.nullable(),
+  french_level: levelEnum.nullable(),
   level_source: z.enum(["self", "placement"]),
   goals: z.array(z.enum(GOALS.map((g) => g.id) as [string, ...string[]])).min(1).max(5),
   daily_minutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20)]),
@@ -37,6 +39,7 @@ const settingsSchema = z.object({
   native_language: z.string().min(1).max(40),
   translation_language: langEnum,
   english_level: levelEnum,
+  french_level: levelEnum,
   goals: z.array(z.string()).min(1),
   daily_minutes: z.coerce.number().int().min(5).max(120),
   max_recording_seconds: z.coerce.number().int().min(60).max(600),
@@ -48,6 +51,7 @@ export async function updateSettings(_prev: unknown, formData: FormData) {
     native_language: formData.get("native_language"),
     translation_language: formData.get("translation_language"),
     english_level: formData.get("english_level"),
+    french_level: formData.get("french_level"),
     goals: formData.getAll("goals"),
     daily_minutes: formData.get("daily_minutes"),
     max_recording_seconds: formData.get("max_recording_seconds"),
@@ -61,6 +65,17 @@ export async function updateSettings(_prev: unknown, formData: FormData) {
   if (error) return { error: "Could not save settings.", ok: false };
   revalidatePath("/", "layout");
   return { ok: true, error: undefined };
+}
+
+/** Switch the language you're learning (English ↔ French). Everything else follows it. */
+export async function setTargetLanguage(code: string) {
+  const parsed = z.enum(["en", "fr"]).safeParse(code);
+  if (!parsed.success) return { error: "Unknown language." };
+  const { supabase, user } = await requireUser();
+  const { error } = await supabase.from("profiles").update({ target_language: parsed.data }).eq("id", user.id);
+  if (error) return { error: "Could not change the language." };
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function updateTimezone(timezone: string) {

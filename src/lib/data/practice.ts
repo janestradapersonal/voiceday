@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildReviewQuestions, type Turn } from "../ai/practice";
 import { isAIConfigured } from "../config";
 import { MISTAKES } from "../content/library";
+import { MISTAKES_FR } from "../content/library-fr";
+import { langOf } from "../languages";
 import { hashString } from "../dates";
 import type { Profile } from "../types";
 import { ensureCheckin } from "./checkin";
@@ -27,6 +29,7 @@ export type StoryResult = { text: string; terms: { term: string; used: boolean; 
 export type PracticeSession = {
   id: string;
   session_date: string;
+  language?: string;
   status: "in_progress" | "completed";
   review_items: ReviewItem[];
   conversation: (Turn & { seconds?: number })[];
@@ -42,6 +45,7 @@ async function pickMistakes(supabase: SupabaseClient, profile: Profile, today: s
     .from("entry_mistakes")
     .select("id, original, corrected, explanation, severity, last_reviewed_at, created_at")
     .eq("user_id", profile.id)
+    .eq("language", profile.target_language ?? "en")
     .is("mastered_at", null)
     .order("last_reviewed_at", { ascending: true, nullsFirst: true })
     .order("created_at", { ascending: false })
@@ -57,8 +61,9 @@ async function pickMistakes(supabase: SupabaseClient, profile: Profile, today: s
     if (picked.length === REVIEW_COUNT) break;
   }
   let i = hashString(profile.id + today);
+  const library = profile.target_language === "fr" ? MISTAKES_FR : MISTAKES;
   while (picked.length < REVIEW_COUNT) {
-    const m = MISTAKES[i++ % MISTAKES.length];
+    const m = library[i++ % library.length];
     const corrected = m.correct.split(" / ")[0].replace(/[()]/g, "");
     if (picked.some((p) => p.corrected === corrected)) continue;
     picked.push({ mistake_id: null, original: m.incorrect.replace(/\s*\(.*?\)\s*/g, " ").trim(), corrected, explanation: m.explanation });
@@ -84,11 +89,11 @@ export async function getPractice(supabase: SupabaseClient, userId: string, toda
 }
 
 /** Builds the "which one is right?" checks (AI writes fresh sentences; fallback: the learner's own sentence). */
-async function buildReview(mistakes: Omit<ReviewItem, "question" | "options" | "answer">[], seed: number): Promise<ReviewItem[]> {
+async function buildReview(mistakes: Omit<ReviewItem, "question" | "options" | "answer">[], seed: number, target = "en"): Promise<ReviewItem[]> {
   let pairs = mistakes.map((m) => ({ correct: m.corrected, wrong: m.original, explanation: m.explanation }));
   if (isAIConfigured()) {
     try {
-      const built = await buildReviewQuestions(mistakes);
+      const built = await buildReviewQuestions(mistakes, target);
       if (built.length === mistakes.length) pairs = built.map((b, i) => (b.correct.trim().toLowerCase() === b.wrong.trim().toLowerCase() ? pairs[i] : b));
     } catch (err) {
       console.error("[practice] review questions failed, using fallback", err);
@@ -108,11 +113,14 @@ async function buildReview(mistakes: Omit<ReviewItem, "question" | "options" | "
 
 /** Today's 3-minute session, created on first visit. */
 export async function startPractice(supabase: SupabaseClient, profile: Profile, today: string, streak: number) {
-  const existing = await getPractice(supabase, profile.id, today);
+  const language = profile.target_language ?? "en";
+  const found = await getPractice(supabase, profile.id, today);
+  // Switched language before finishing today's session? Start it again in the new language.
+  const existing = found && found.status === "in_progress" && (found.language ?? "en") !== language ? null : found;
   if (existing) {
     // Sessions started before the multiple-choice review get fresh questions.
     if (existing.status === "in_progress" && existing.review_items.some((r) => !Array.isArray(r.options))) {
-      const review_items = await buildReview(await pickMistakes(supabase, profile, today), hashString(profile.id + today));
+      const review_items = await buildReview(await pickMistakes(supabase, profile, today), hashString(profile.id + today), language);
       await supabase.from("practice_sessions").update({ review_items }).eq("id", existing.id);
       return { ...existing, review_items };
     }
@@ -125,20 +133,30 @@ export async function startPractice(supabase: SupabaseClient, profile: Profile, 
     ensureCheckin(supabase, profile, today, streak),
   ]);
 
-  const review_items = await buildReview(mistakes, hashString(profile.id + today));
+  const review_items = await buildReview(mistakes, hashString(profile.id + today), language);
 
   const name = profile.display_name?.split(" ")[0] ?? "friend";
-  const question = checkin.questions[0] ?? "How was your day today?";
+  const question = checkin.questions[0] ?? (language === "fr" ? "Comment s'est passée ta journée ?" : "How was your day today?");
   const row = {
     user_id: profile.id,
     session_date: today,
+    language,
     review_items,
     new_terms: [
       { term: daily.word.term, kind: "word", meaning: daily.word.meaning, translation: daily.word.translation, example: daily.word.example },
       { term: daily.expression.term, kind: "expression", meaning: daily.expression.meaning, translation: daily.expression.translation, example: daily.expression.example },
     ],
-    conversation: [{ role: "pip", text: `Hi ${name}! ${question}` }],
+    conversation: [{ role: "pip", text: `${langOf(language).hello} ${name}${language === "fr" ? " !" : "!"} ${question}` }],
   };
+  if (found && !existing) {
+    const { data: replaced } = await supabase
+      .from("practice_sessions")
+      .update({ ...row, story: null, speaking_seconds: 0, started_at: new Date().toISOString() })
+      .eq("id", found.id)
+      .select("*")
+      .single<PracticeSession>();
+    if (replaced) return replaced;
+  }
   const { data, error } = await supabase
     .from("practice_sessions")
     .upsert(row, { onConflict: "user_id,session_date", ignoreDuplicates: true })

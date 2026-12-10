@@ -1,4 +1,6 @@
 import { MORE_LESSONS } from "./lessons-more";
+import { FR_A1 } from "./lessons-fr-a1";
+import { FR_B } from "./lessons-fr-b";
 
 /**
  * Lessons: short grammar + vocabulary "episodes" with Pip.
@@ -440,7 +442,15 @@ export const LEVELS: { level: Level; name: string; blurb: string }[] = [
   { level: "B2", name: "Upper-intermediate", blurb: "Stories, regrets and guesses like a native" },
 ];
 
-export const getLesson = (id: string) => LESSONS.find((l) => l.id === id) ?? null;
+/** French course: starts from the very basics (sounds, greetings) up to B1. */
+export const FRENCH_LESSONS: Lesson[] = [...FR_A1, ...FR_B];
+
+/** The course for the language you're learning. */
+export const courseFor = (lang: string | null | undefined): Lesson[] => (lang === "fr" ? FRENCH_LESSONS : LESSONS);
+export const levelsFor = (lessons: Lesson[]) => LEVELS.filter((l) => lessons.some((x) => x.level === l.level));
+export const langOfLesson = (id: string) => (id.startsWith("fr-") ? "fr" : "en");
+
+export const getLesson = (id: string) => LESSONS.find((l) => l.id === id) ?? FRENCH_LESSONS.find((l) => l.id === id) ?? null;
 
 /** Stars from mistakes on the first try. */
 export const starsFor = (wrong: number) => (wrong === 0 ? 3 : wrong <= 2 ? 2 : 1);

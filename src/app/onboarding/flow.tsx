@@ -8,6 +8,7 @@ import { Logo, Mascot } from "@/components/brand";
 import { Button, ProgressBar } from "@/components/ui";
 import { PLACEMENT_QUESTIONS, scorePlacement } from "@/lib/content/placement";
 import { GOALS, NATIVE_LANGUAGES, TRANSLATION_LANGUAGES, type Level } from "@/lib/types";
+import { LANG_LIST, LANGS, type LangCode } from "@/lib/languages";
 
 const LEVEL_OPTIONS: { id: Level | "unknown"; title: string; desc: string; emoji: string }[] = [
   { id: "A1", title: "A1 · Beginner", desc: "I know some basic words", emoji: "🌱" },
@@ -40,6 +41,7 @@ function Option({ selected, onClick, children, className }: { selected: boolean;
 
 export function OnboardingFlow({ name }: { name: string }) {
   const [step, setStep] = useState(0);
+  const [target, setTarget] = useState<LangCode | null>(null);
   const [native, setNative] = useState("Spanish");
   const [translation, setTranslation] = useState("es");
   const [level, setLevel] = useState<Level | "unknown" | null>(null);
@@ -79,7 +81,9 @@ export function OnboardingFlow({ name }: { name: string }) {
       const res = await completeOnboarding({
         native_language: native,
         translation_language: translation,
-        english_level: finalLevel,
+        target_language: target ?? "en",
+        english_level: target === "fr" ? null : finalLevel,
+        french_level: target === "fr" ? finalLevel : null,
         level_source: level === "unknown" ? "placement" : "self",
         goals,
         daily_minutes: minutes,
@@ -90,7 +94,7 @@ export function OnboardingFlow({ name }: { name: string }) {
   }
 
   const canContinue =
-    step === 0 ||
+    (step === 0 && !!target) ||
     (step === 1 && !!native) ||
     (step === 2 && !!translation) ||
     (step === 3 && !!level && (level !== "unknown" || !!placementResult)) ||
@@ -114,11 +118,18 @@ export function OnboardingFlow({ name }: { name: string }) {
       <div key={step + (inPlacement ? `-q${qIndex}` : "")} className="flex flex-1 animate-rise flex-col pt-8">
         {step === 0 && (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <Mascot mood="cheer" className="animate-float h-48" />
-            <h1 className="mt-6 text-3xl font-black">Hi {name}! I&apos;m Pip 👋</h1>
-            <p className="mt-2 max-w-xs text-ink-soft">
-              I&apos;ll help you keep a voice diary in English and learn something new every day. Five quick questions and we&apos;re ready.
-            </p>
+            <Mascot mood="cheer" className="animate-float h-36" />
+            <h1 className="mt-5 text-3xl font-black">Hi {name}! I&apos;m Pip 👋</h1>
+            <p className="mt-2 mb-5 max-w-xs text-ink-soft">What language do you want to learn?</p>
+            <div className="grid w-full grid-cols-2 gap-3">
+              {LANG_LIST.map((l) => (
+                <Option key={l.code} selected={target === l.code} onClick={() => setTarget(l.code)} className="py-5 text-center">
+                  <div className="text-4xl">{l.flag}</div>
+                  <div className="mt-1 text-lg font-black">{l.name}</div>
+                  <div className="text-sm font-bold text-muted">{l.native}</div>
+                </Option>
+              ))}
+            </div>
           </div>
         )}
 
@@ -152,7 +163,7 @@ export function OnboardingFlow({ name }: { name: string }) {
 
         {step === 3 && !inPlacement && (
           <>
-            <h1 className="text-2xl font-black">How much English do you know?</h1>
+            <h1 className="text-2xl font-black">How much {LANGS[target ?? "en"].name} do you know?</h1>
             <p className="mb-5 text-ink-soft">Be honest — there&apos;s no wrong answer.</p>
             {placementResult && (
               <div className="mb-4 rounded-3xl bg-leaf-50 p-4 ring-1 ring-leaf-200">
@@ -161,7 +172,7 @@ export function OnboardingFlow({ name }: { name: string }) {
               </div>
             )}
             <div className="space-y-2.5">
-              {LEVEL_OPTIONS.map((o) => (
+              {LEVEL_OPTIONS.filter((o) => target !== "fr" || (o.id !== "unknown" && o.id !== "C1")).map((o) => (
                 <Option
                   key={o.id}
                   selected={level === o.id}

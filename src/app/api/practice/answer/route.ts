@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AIError } from "@/lib/ai/client";
 import { transcribeAudio } from "@/lib/ai/diary";
 import { judgeStory, pipReply } from "@/lib/ai/practice";
+import { levelFor } from "@/lib/languages";
 import { isAIConfigured, MAX_AUDIO_BYTES } from "@/lib/config";
 import { requireProfile } from "@/lib/data/auth";
 import { getPractice, recentMemory, type PracticeSession, type StoryResult } from "@/lib/data/practice";
@@ -9,8 +10,11 @@ import { todayIn } from "@/lib/dates";
 
 export const maxDuration = 60;
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
-const FALLBACK_FOLLOW_UPS = ["That sounds interesting! Tell me more.", "How did that make you feel?", "What happened next?", "What was the best part?", "And what are you going to do tomorrow?"];
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+const FALLBACK_FOLLOW_UPS: Record<string, string[]> = {
+  en: ["That sounds interesting! Tell me more.", "How did that make you feel?", "What happened next?", "What was the best part?", "And what are you going to do tomorrow?"],
+  fr: ["C'est intéressant ! Raconte-moi plus.", "Et comment tu te sentais ?", "Et après, qu'est-ce qui s'est passé ?", "Quel a été le meilleur moment ?", "Et demain, qu'est-ce que tu vas faire ?"],
+};
 
 /**
  * One answer in today's session — spoken (audio) or typed (text).
@@ -27,6 +31,8 @@ export async function POST(request: Request) {
 
   const session = await getPractice(supabase, profile.id, todayIn(profile.timezone));
   if (!session || session.status === "completed") return NextResponse.json({ error: "No active session for today." }, { status: 409 });
+  const target = session.language ?? "en";
+  const followUps = FALLBACK_FOLLOW_UPS[target] ?? FALLBACK_FOLLOW_UPS.en;
 
   // Quick check: the learner tapped one of two options — no audio, no AI.
   if (step === "review") {
@@ -60,7 +66,7 @@ export async function POST(request: Request) {
       if (!isAIConfigured()) return NextResponse.json({ error: "Speaking needs the AI to be configured. You can type your answer instead." }, { status: 503 });
       if (audio.size > MAX_AUDIO_BYTES) return NextResponse.json({ error: "That recording is too long." }, { status: 400 });
       const ext = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : audio.type.includes("wav") ? "wav" : "webm";
-      said = await transcribeAudio(await audio.arrayBuffer(), `answer.${ext}`, audio.type || "audio/webm");
+      said = await transcribeAudio(await audio.arrayBuffer(), `answer.${ext}`, audio.type || "audio/webm", target);
     }
     if (!said) return NextResponse.json({ error: "I didn't catch anything. Try again!" }, { status: 422 });
 
@@ -74,24 +80,25 @@ export async function POST(request: Request) {
       const out = ai
         ? await pipReply({
             name: profile.display_name?.split(" ")[0] ?? "friend",
-            level: profile.english_level,
+            level: levelFor(profile),
+            target,
             memory: await recentMemory(supabase, profile.id),
             conversation,
             final,
           })
         : final
-          ? { reply: "Great chat! Now let's learn two new words.", fix: "", tip: "" }
-          : { reply: FALLBACK_FOLLOW_UPS[conversation.filter((t) => t.role === "user").length % FALLBACK_FOLLOW_UPS.length], fix: "", tip: "" };
+          ? { reply: target === "fr" ? "Super conversation ! Maintenant, deux nouveaux mots." : "Great chat! Now let's learn two new words.", fix: "", tip: "" }
+          : { reply: followUps[conversation.filter((t) => t.role === "user").length % followUps.length], fix: "", tip: "" };
       const userTurn = { ...conversation[conversation.length - 1], ...(out.fix ? { fix: out.fix, tip: out.tip } : {}) };
       patch.conversation = [...conversation.slice(0, -1), userTurn, { role: "pip", text: out.reply }];
       result = { ...result, ...out };
     } else if (step === "story") {
       const story: StoryResult = ai
-        ? { text: said, ...(await judgeStory({ terms: session.new_terms, said })) }
+        ? { text: said, ...(await judgeStory({ terms: session.new_terms, said, target })) }
         : {
             text: said,
             terms: session.new_terms.map((t) => {
-              const used = norm(said).includes(norm(t.term.replace(/^to /i, "")).split(" ")[0]);
+              const used = norm(said).includes(norm(t.term.replace(/^to /i, "").replace(/\(.*?\)/g, "")).split(" ")[0]);
               return { term: t.term, used, correct: used, note: "" };
             }),
             feedback: "Nice story! Keep using these words this week.",
@@ -108,7 +115,8 @@ export async function POST(request: Request) {
           user_id: profile.id,
           term: t.term,
           kind: t.kind,
-          level: src?.level ?? profile.english_level ?? "B1",
+          level: src?.level ?? levelFor(profile) ?? "B1",
+          language: target,
           meaning: t.meaning,
           translation: t.translation,
           translation_language: profile.translation_language,

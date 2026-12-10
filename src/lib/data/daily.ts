@@ -3,16 +3,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateDailyContent } from "../ai/daily";
 import { isAIConfigured } from "../config";
 import { EXPRESSIONS, MISTAKES, WORDS, levelWindow } from "../content/library";
+import { EXPRESSIONS_FR, MISTAKES_FR, WORDS_FR } from "../content/library-fr";
+import { levelFor } from "../languages";
 import { addDays, hashString, todayIn } from "../dates";
 import type { DailySession, Profile, VocabularyItem } from "../types";
 
 /** Most frequent mistake category in the last 30 days (if it appears at least twice). */
-export async function getFocusCategory(supabase: SupabaseClient, userId: string) {
+export async function getFocusCategory(supabase: SupabaseClient, userId: string, language = "en") {
   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
   const { data } = await supabase
     .from("entry_mistakes")
     .select("category")
     .eq("user_id", userId)
+    .eq("language", language)
     .gte("created_at", since);
   const counts = new Map<string, number>();
   for (const r of data ?? []) if (r.category !== "other") counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
@@ -25,11 +28,12 @@ export async function getFocusCategory(supabase: SupabaseClient, userId: string)
  * due items first, difficult ones and frequently-failed ones prioritised,
  * never something added today, mastered items only when truly due.
  */
-export async function pickReviewItem(supabase: SupabaseClient, userId: string, today: string) {
+export async function pickReviewItem(supabase: SupabaseClient, userId: string, today: string, language = "en") {
   const { data } = await supabase
     .from("vocabulary_items")
     .select("*")
     .eq("user_id", userId)
+    .eq("language", language)
     .lte("due_at", new Date().toISOString())
     .lt("created_at", today + "T00:00:00Z")
     .order("due_at", { ascending: true })
@@ -41,6 +45,7 @@ export async function pickReviewItem(supabase: SupabaseClient, userId: string, t
       .from("vocabulary_items")
       .select("*")
       .eq("user_id", userId)
+      .eq("language", language)
       .neq("status", "mastered")
       .lt("created_at", today + "T00:00:00Z")
       .or(`last_reviewed_at.is.null,last_reviewed_at.lt.${addDays(today, -2)}T00:00:00Z`)
@@ -55,7 +60,9 @@ export async function pickReviewItem(supabase: SupabaseClient, userId: string, t
 }
 
 function pickFromLibrary(profile: Profile, today: string, excluded: Set<string>, focusCategory: string | null) {
-  const window = levelWindow(profile.english_level);
+  const fr = profile.target_language === "fr";
+  const [W, E, M] = fr ? [WORDS_FR, EXPRESSIONS_FR, MISTAKES_FR] : [WORDS, EXPRESSIONS, MISTAKES];
+  const window = levelWindow(levelFor(profile));
   const seed = hashString(profile.id + today);
   const pick = <T extends { term?: string; title?: string; level?: string }>(list: T[], salt: number) => {
     const fresh = list.filter((x) => !excluded.has((x.term ?? x.title ?? "").toLowerCase()));
@@ -63,11 +70,11 @@ function pickFromLibrary(profile: Profile, today: string, excluded: Set<string>,
     const pool = leveled.length ? leveled : fresh.length ? fresh : list;
     return pool[(seed + salt) % pool.length];
   };
-  const mistakePool = focusCategory ? MISTAKES.filter((m) => m.category === focusCategory) : MISTAKES;
-  const mistake = (mistakePool.length ? mistakePool : MISTAKES)[(seed >>> 3) % (mistakePool.length || MISTAKES.length)];
+  const mistakePool = focusCategory ? M.filter((m) => m.category === focusCategory) : M;
+  const mistake = (mistakePool.length ? mistakePool : M)[(seed >>> 3) % (mistakePool.length || M.length)];
   return {
-    word: { ...pick(WORDS, 0), translationLanguage: "es" },
-    expression: { ...pick(EXPRESSIONS, 7), translationLanguage: "es" },
+    word: { ...pick(W, 0), translationLanguage: "es" },
+    expression: { ...pick(E, 7), translationLanguage: "es" },
     mistake,
   };
 }
@@ -75,18 +82,21 @@ function pickFromLibrary(profile: Profile, today: string, excluded: Set<string>,
 /** Returns today's learning session, creating it (AI-personalised when possible) on first visit. */
 export async function ensureDailySession(supabase: SupabaseClient, profile: Profile): Promise<DailySession> {
   const today = todayIn(profile.timezone);
+  const language = profile.target_language ?? "en";
   const { data: existing } = await supabase
     .from("daily_sessions")
     .select("*")
     .eq("user_id", profile.id)
     .eq("session_date", today)
-    .maybeSingle<DailySession>();
-  if (existing) return existing;
+    .maybeSingle<DailySession & { language: string }>();
+  // Switched language today? Rebuild today's (unfinished) words in the new language.
+  const switched = existing && existing.language !== language;
+  if (existing && !switched) return existing;
 
   const [{ data: vocab }, { data: pastSessions }, focus, { data: recentEntries }] = await Promise.all([
-    supabase.from("vocabulary_items").select("term").eq("user_id", profile.id),
-    supabase.from("daily_sessions").select("word, expression, mistake").eq("user_id", profile.id).order("session_date", { ascending: false }).limit(60),
-    getFocusCategory(supabase, profile.id),
+    supabase.from("vocabulary_items").select("term").eq("user_id", profile.id).eq("language", language),
+    supabase.from("daily_sessions").select("word, expression, mistake").eq("user_id", profile.id).eq("language", language).order("session_date", { ascending: false }).limit(60),
+    getFocusCategory(supabase, profile.id, language),
     supabase.from("diary_entries").select("topics").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(5),
   ]);
   const excluded = new Set<string>();
@@ -102,7 +112,8 @@ export async function ensureDailySession(supabase: SupabaseClient, profile: Prof
   if (isAIConfigured()) {
     try {
       content = await generateDailyContent({
-        level: profile.english_level,
+        level: levelFor(profile),
+        target: language,
         goals: profile.goals,
         nativeLanguage: profile.native_language,
         translationLanguage: profile.translation_language,
@@ -119,13 +130,24 @@ export async function ensureDailySession(supabase: SupabaseClient, profile: Prof
     content = pickFromLibrary(profile, today, excluded, focus?.category ?? null);
   }
 
-  const review = await pickReviewItem(supabase, profile.id, today);
+  const review = await pickReviewItem(supabase, profile.id, today, language);
+
+  if (switched) {
+    const { data: updated } = await supabase
+      .from("daily_sessions")
+      .update({ language, content_source: source, word: content.word, expression: content.expression, mistake: content.mistake, review_item_id: review?.id ?? null })
+      .eq("id", existing.id)
+      .select("*")
+      .single<DailySession>();
+    return updated ?? existing;
+  }
 
   const { data: created, error } = await supabase
     .from("daily_sessions")
     .insert({
       user_id: profile.id,
       session_date: today,
+      language,
       content_source: source,
       word: content.word,
       expression: content.expression,

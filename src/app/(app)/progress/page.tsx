@@ -1,7 +1,7 @@
 import { BookOpenText, Flame, Star } from "lucide-react";
 import { Card, Chip, SectionTitle, StatTile } from "@/components/ui";
 import { WeekBars } from "@/components/week-bars";
-import { LESSONS } from "@/lib/content/lessons";
+import { courseFor } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
 import { getFocusCategory } from "@/lib/data/daily";
 import { getStats } from "@/lib/data/stats";
@@ -12,19 +12,21 @@ export const metadata = { title: "Progress" };
 /** Progress: the three numbers that matter, your week, and what to work on. */
 export default async function ProgressPage() {
   const { supabase, profile } = await requireProfile();
-  const [stats, focus, { count: lessonsDone }] = await Promise.all([
+  const [stats, focus, { data: lessonRows }] = await Promise.all([
     getStats(supabase, profile),
-    getFocusCategory(supabase, profile.id),
-    supabase.from("lesson_progress").select("lesson_id", { count: "exact", head: true }).eq("user_id", profile.id),
+    getFocusCategory(supabase, profile.id, profile.target_language),
+    supabase.from("lesson_progress").select("lesson_id").eq("user_id", profile.id),
   ]);
 
+  const LESSONS = courseFor(profile.target_language);
+  const lessonsDone = LESSONS.filter((l) => (lessonRows ?? []).some((r) => r.lesson_id === l.id)).length;
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-3xl font-black tracking-tight">Progress</h1>
 
       <div className="grid grid-cols-3 gap-3">
         <StatTile icon={<Flame className="size-5" />} label="Day streak" value={stats.streak} hint={`Best: ${stats.longestStreak}`} tone="sun" />
-        <StatTile icon={<Star className="size-5" />} label="Lessons" value={`${lessonsDone ?? 0}/${LESSONS.length}`} tone="grape" />
+        <StatTile icon={<Star className="size-5" />} label="Lessons" value={`${lessonsDone}/${LESSONS.length}`} tone="grape" />
         <StatTile icon={<BookOpenText className="size-5" />} label="Words" value={stats.wordsLearned + stats.expressionsLearned} tone="leaf" />
       </div>
 

@@ -6,8 +6,8 @@ import { useState, useSyncExternalStore } from "react";
 
 const noopSubscribe = () => () => {};
 
-/** Pronunciation using the browser's built-in English speech synthesis. */
-export function SpeakButton({ text, className, label = "Listen", rate = 0.9 }: { text: string; className?: string; label?: string; rate?: number }) {
+/** Pronunciation using the browser's built-in speech synthesis (English by default, or e.g. lang="fr-FR"). */
+export function SpeakButton({ text, className, label = "Listen", rate = 0.9, lang = "en-US" }: { text: string; className?: string; label?: string; rate?: number; lang?: string }) {
   const supported = useSyncExternalStore(noopSubscribe, () => "speechSynthesis" in window, () => false);
   const [speaking, setSpeaking] = useState(false);
 
@@ -17,10 +17,11 @@ export function SpeakButton({ text, className, label = "Listen", rate = 0.9 }: {
     const synth = window.speechSynthesis;
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
+    u.lang = lang;
     u.rate = rate;
-    const voices = synth.getVoices();
-    const voice = voices.find((v) => /en-(US|GB)/.test(v.lang) && /natural|google|samantha|daniel/i.test(v.name)) ?? voices.find((v) => v.lang.startsWith("en"));
+    const base = lang.slice(0, 2);
+    const voices = synth.getVoices().filter((v) => v.lang.replace("_", "-").startsWith(base));
+    const voice = voices.find((v) => /natural|google|samantha|daniel|thomas|amélie|audrey/i.test(v.name)) ?? voices[0];
     if (voice) u.voice = voice;
     u.onstart = () => setSpeaking(true);
     u.onend = () => setSpeaking(false);

@@ -4,6 +4,7 @@ import { generateCheckin, type CheckinMemory } from "../ai/checkin";
 import { models } from "../ai/client";
 import { isAIConfigured } from "../config";
 import { addDays, formatLongDate } from "../dates";
+import { levelFor } from "../languages";
 import type { Challenge, DailyCheckin, DiaryEntry, Profile } from "../types";
 
 /** Builds Pip's memory of the last two weeks from the diary and challenges. */
@@ -28,7 +29,8 @@ async function buildMemory(supabase: SupabaseClient, profile: Profile, today: st
   ]);
   return {
     name: profile.display_name ?? "friend",
-    level: profile.english_level,
+    level: levelFor(profile),
+    target: profile.target_language ?? "en",
     today,
     weekday: new Date(`${today}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" }),
     streak,
@@ -45,6 +47,7 @@ async function buildMemory(supabase: SupabaseClient, profile: Profile, today: st
 
 /** Honest, simple check-in without AI (no key, or the AI failed). */
 function templateCheckin(m: CheckinMemory) {
+  if (m.target === "fr") return templateCheckinFr(m);
   const last = m.entries[0];
   const pending = m.challenges.filter((c) => c.status === "pending" && c.date < m.today);
   const parts: string[] = [];
@@ -64,6 +67,19 @@ function templateCheckin(m: CheckinMemory) {
   return { message: parts.join(" "), questions, needs_support: false };
 }
 
+/** Same, for learners of French (simple French). */
+function templateCheckinFr(m: CheckinMemory) {
+  const last = m.entries[0];
+  const pending = m.challenges.filter((c) => c.status === "pending" && c.date < m.today);
+  const parts: string[] = [];
+  if (!last) parts.push(`Salut ${m.name} ! Moi, c'est Pip. Raconte-moi ta journée en français — les erreurs, ce n'est pas grave !`);
+  else parts.push(`Salut ${m.name} ! La dernière fois, tu m'as parlé de ${last.title ? `« ${last.title} »` : "ta journée"}.`);
+  if (pending[0]) parts.push(`Et ton défi « ${pending[0].title} » ? Ça s'est bien passé ?`);
+  if (m.streak > 1) parts.push(`Ça fait ${m.streak} jours de suite. Bravo, continue !`);
+  const questions = ["Qu'est-ce que tu as fait aujourd'hui ?", "Comment tu te sens aujourd'hui ?", "Qu'est-ce que tu veux faire demain ?"];
+  return { message: parts.join(" "), questions, needs_support: false };
+}
+
 /** Returns today's check-in, creating it once per day. */
 export async function ensureCheckin(supabase: SupabaseClient, profile: Profile, today: string, streak: number): Promise<DailyCheckin> {
   const { data: existing } = await supabase
@@ -71,8 +87,8 @@ export async function ensureCheckin(supabase: SupabaseClient, profile: Profile, 
     .select("*")
     .eq("user_id", profile.id)
     .eq("checkin_date", today)
-    .maybeSingle<DailyCheckin>();
-  if (existing) return existing;
+    .maybeSingle<DailyCheckin & { language?: string }>();
+  if (existing && (existing.language ?? "en") === (profile.target_language ?? "en")) return existing;
 
   const memory = await buildMemory(supabase, profile, today, streak);
   let result = templateCheckin(memory);
@@ -89,7 +105,7 @@ export async function ensureCheckin(supabase: SupabaseClient, profile: Profile, 
   const { data: saved } = await supabase
     .from("daily_checkins")
     .upsert(
-      { user_id: profile.id, checkin_date: today, message: result.message, questions: result.questions, needs_support: result.needs_support, source, model: source === "ai" ? models.chat() : null },
+      { user_id: profile.id, checkin_date: today, language: profile.target_language ?? "en", message: result.message, questions: result.questions, needs_support: result.needs_support, source, model: source === "ai" ? models.chat() : null },
       { onConflict: "user_id,checkin_date", ignoreDuplicates: false },
     )
     .select("*")

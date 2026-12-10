@@ -7,6 +7,7 @@ import { LogOut } from "lucide-react";
 import { StreakBadgeSetting } from "@/components/pwa";
 import { WidgetSetup } from "@/components/widget-setup";
 import { ReminderToggle } from "@/components/reminder-toggle";
+import { LanguageSwitch } from "@/components/language-switch";
 
 export const metadata = { title: "Settings" };
 
@@ -16,6 +17,11 @@ export default async function SettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader title="Settings" subtitle={user.email ?? undefined} />
+      <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
+        <h2 className="mb-1 text-lg font-black">I&apos;m learning</h2>
+        <p className="mb-3 text-ink-soft">Your course, Pip and the corrections switch to this language.</p>
+        <LanguageSwitch current={profile.target_language ?? "en"} />
+      </div>
       <SettingsForm profile={profile} />
       <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
         <h2 className="text-lg font-black">AI features</h2>

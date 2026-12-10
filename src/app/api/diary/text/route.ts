@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid text" }, { status: 400 });
 
-  const { data: profile } = await supabase.from("profiles").select("timezone").eq("id", user.id).single<Pick<Profile, "timezone">>();
+  const { data: profile } = await supabase.from("profiles").select("timezone, target_language").eq("id", user.id).single<Pick<Profile, "timezone" | "target_language">>();
   const text = parsed.data.text;
   const { data: entry, error } = await supabase
     .from("diary_entries")
@@ -25,6 +25,7 @@ export async function POST(request: Request) {
       user_id: user.id,
       entry_date: todayIn(profile?.timezone ?? "UTC"),
       input_type: "text",
+      language: profile?.target_language ?? "en",
       transcript: text,
       word_count: text.split(/\s+/).filter(Boolean).length,
       duration_seconds: 0,

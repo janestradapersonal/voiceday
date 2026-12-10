@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { completeLesson } from "@/app/actions/lessons";
 import { Mascot } from "@/components/brand";
-import { SpeakButton } from "@/components/speak-button";
+import { SpeakButton as BaseSpeak } from "@/components/speak-button";
+import { langOfLesson } from "@/lib/content/lessons";
+import { LANGS } from "@/lib/languages";
 import { buttonClass, ProgressBar } from "@/components/ui";
 import type { Exercise, Lesson, Task } from "@/lib/content/lessons";
 import type { TheoryCard } from "@/lib/content/theory";
@@ -17,6 +19,8 @@ type Feedback = { correct: boolean; why: string; answer: string };
 type TurnResult = { said: string; usedPattern: boolean; fix: string; tip: string; reply: string };
 
 /** Deterministic shuffle (same on server and client). */
+const SpeakButton = BaseSpeak;
+
 function shuffle<T>(items: T[], seed: string): T[] {
   let h = 0;
   for (const c of seed) h = (h * 31 + c.charCodeAt(0)) | 0;
@@ -40,7 +44,7 @@ function Rich({ text, className }: { text: string; className?: string }) {
   );
 }
 const plain = (t: string) => t.replace(/\*\*/g, "");
-const norm = (s: string) => s.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 const answerText = (ex: Exercise) =>
   ex.type === "fix" ? ex.fixed : ex.type === "build" ? ex.answer : ex.type === "gap" ? ex.sentence.replace("___", ex.options[ex.answer]) : ex.options[ex.answer];
 
@@ -52,6 +56,7 @@ function matchWords(target: string, said: string) {
 }
 
 export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Lesson; theory: TheoryCard[]; next: { id: string; title: string; emoji: string } | null; aiConfigured: boolean }) {
+  const { speech, name: langName } = LANGS[langOfLesson(lesson.id)];
   const [step, setStep] = useState<Step>("scene");
   const [shownLines, setShownLines] = useState(1);
   const [card, setCard] = useState(0);
@@ -253,13 +258,13 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
               <div key={i} className="flex animate-rise items-end gap-2">
                 <Mascot mood="happy" className="h-10 shrink-0" />
                 <div className="rounded-3xl rounded-bl-md bg-grape-50 px-4 py-3 font-semibold ring-1 ring-grape-100">
-                  <Rich text={l.text} /> <SpeakButton text={plain(l.text)} label="" />
+                  <Rich text={l.text} /> <SpeakButton lang={speech} text={plain(l.text)} label="" />
                 </div>
               </div>
             ) : (
               <div key={i} className="flex animate-rise items-end justify-end gap-2">
                 <div className="rounded-3xl rounded-br-md bg-sun-100 px-4 py-3 font-semibold">
-                  <Rich text={l.text} /> <SpeakButton text={plain(l.text)} label="" />
+                  <Rich text={l.text} /> <SpeakButton lang={speech} text={plain(l.text)} label="" />
                 </div>
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sun-300 text-sm font-black text-sun-700">{l.who[0]}</span>
               </div>
@@ -335,7 +340,7 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
                   {c.examples.map((e) => (
                     <li key={e} className="flex items-center justify-between gap-2 rounded-2xl bg-cream px-3.5 py-2.5 font-semibold">
                       <Rich text={e} />
-                      <SpeakButton text={plain(e).replace(/\s*\(.*?\)\s*/g, " ").trim()} label="" />
+                      <SpeakButton lang={speech} text={plain(e).replace(/\s*\(.*?\)\s*/g, " ").trim()} label="" />
                     </li>
                   ))}
                 </ul>
@@ -453,7 +458,7 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
           {feedback && (
             <div className={clsx("mt-5 animate-pop rounded-3xl p-4", feedback.correct ? "bg-leaf-50 ring-1 ring-leaf-200" : "bg-sun-50 ring-1 ring-sun-200")}>
               <div className="text-lg font-black">{feedback.correct ? (combo >= 3 ? `🔥 ${combo} in a row!` : "Nice one! ✨") : "Not quite!"}</div>
-              <div className="mt-1 flex items-center gap-2 font-bold text-leaf-700">✓ {feedback.answer} <SpeakButton text={feedback.answer} label="" /></div>
+              <div className="mt-1 flex items-center gap-2 font-bold text-leaf-700">✓ {feedback.answer} <SpeakButton lang={speech} text={feedback.answer} label="" /></div>
               <p className="mt-1 text-sm font-semibold text-ink-soft">{feedback.why}{!feedback.correct && !isRetry ? " — it'll come back at the end." : ""}</p>
               <button onClick={nextExercise} className={buttonClass("primary", "md", "mt-4 w-full")}>Continue <ArrowRight className="size-5" /></button>
             </div>
@@ -483,8 +488,8 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
             {m ? m.words.map((x, i) => <span key={i} className={x.ok ? "text-leaf-600" : "text-coral-500 underline decoration-dotted"}>{x.w} </span>) : target}
           </p>
           <div className="mt-3 flex justify-center gap-2">
-            <SpeakButton text={target} label="Listen" rate={0.95} />
-            <SpeakButton text={target} label="Slowly" rate={0.7} />
+            <SpeakButton lang={speech} text={target} label="Listen" rate={0.95} />
+            <SpeakButton lang={speech} text={target} label="Slowly" rate={0.7} />
           </div>
           {m && (
             <p className="mt-4 animate-pop text-lg font-black">
@@ -529,7 +534,7 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
           <div className="space-y-3">
             {lesson.words.map((w) => (
               <div key={w.term} className="animate-rise rounded-3xl bg-white p-4 shadow-soft ring-1 ring-line">
-                <div className="flex items-center gap-2 text-lg font-black">{w.term} <SpeakButton text={w.term} label="" /></div>
+                <div className="flex items-center gap-2 text-lg font-black">{w.term} <SpeakButton lang={speech} text={w.term} label="" /></div>
                 <p className="text-sm font-semibold text-ink-soft">{w.meaning}</p>
                 <p className="mt-1 text-sm italic">“{w.example}”</p>
               </div>
@@ -587,7 +592,7 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
         <div className="flex items-end gap-2">
           <Mascot mood="listening" className="h-14 shrink-0" />
           <div className="rounded-3xl rounded-bl-md bg-grape-50 px-4 py-3 text-lg font-bold ring-1 ring-grape-100">
-            {task.prompt} <SpeakButton text={task.prompt} label="" />
+            {task.prompt} <BaseSpeak text={task.prompt} label="" />
           </div>
         </div>
         <p className="mt-2 ml-16 text-xs font-bold text-muted">Use today&apos;s trick: {lesson.topic}</p>
@@ -597,18 +602,18 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
             <div className="ml-auto max-w-[90%] rounded-3xl rounded-br-md bg-sun-100 px-4 py-3 font-semibold">{turn.said}</div>
             {turn.fix ? (
               <div className="rounded-3xl bg-leaf-50 p-4 ring-1 ring-leaf-200">
-                <div className="flex items-start gap-1.5 font-bold text-leaf-700"><Check className="mt-1 size-4 shrink-0" strokeWidth={3} /> {turn.fix} <SpeakButton text={turn.fix} label="" /></div>
+                <div className="flex items-start gap-1.5 font-bold text-leaf-700"><Check className="mt-1 size-4 shrink-0" strokeWidth={3} /> {turn.fix} <SpeakButton lang={speech} text={turn.fix} label="" /></div>
                 {turn.tip && <p className="mt-1 text-sm font-semibold text-ink-soft">{turn.tip}</p>}
               </div>
             ) : (
-              aiConfigured && <p className="text-right text-sm font-extrabold text-leaf-600">✓ Perfect English{turn.usedPattern ? " — and you used the trick!" : ""}</p>
+              aiConfigured && <p className="text-right text-sm font-extrabold text-leaf-600">✓ Perfect {langName}{turn.usedPattern ? " — and you used the trick!" : ""}</p>
             )}
             {aiConfigured && !turn.usedPattern && <p className="text-right text-sm font-bold text-sun-700">Try to use {lesson.topic} next time!</p>}
             <div className="flex items-end gap-2">
               <Mascot mood="cheer" className="h-10 shrink-0" />
               <div className="rounded-3xl rounded-bl-md bg-grape-50 px-4 py-3 font-semibold ring-1 ring-grape-100">{turn.reply}</div>
             </div>
-            <p className="rounded-3xl bg-cream px-4 py-3 text-sm font-semibold text-ink-soft">Pip&apos;s example: “{task.example}” <SpeakButton text={task.example} label="" /></p>
+            <p className="rounded-3xl bg-cream px-4 py-3 text-sm font-semibold text-ink-soft">Pip&apos;s example: “{task.example}” <SpeakButton lang={speech} text={task.example} label="" /></p>
             <div className="flex gap-3">
               <button onClick={() => setTurn(null)} className={buttonClass("soft", "lg", "flex-1")}><RotateCcw className="size-5" /> Again</button>
               {step === "write" ? (
@@ -620,7 +625,7 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
           </div>
         ) : (
           <div className="mt-6">
-            {voiceMode ? micButton("speak") : textBox(step, step === "write" ? "Write it in English…" : "Type what you'd say…")}
+            {voiceMode ? micButton("speak") : textBox(step, step === "write" ? `Write it in ${langName}…` : "Type what you'd say…")}
             <div className="mt-5 flex items-center justify-center gap-4 text-sm font-extrabold text-muted">
               {step === "speak" && canSpeak && (
                 <button onClick={() => setTypeInstead(!typeInstead)} className="flex items-center gap-1.5 hover:text-ink">

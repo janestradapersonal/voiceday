@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { isAIConfigured } from "@/lib/config";
-import { getLesson, LESSONS } from "@/lib/content/lessons";
+import { courseFor, getLesson, langOfLesson } from "@/lib/content/lessons";
 import { theoryFor } from "@/lib/content/theory";
 import { requireProfile } from "@/lib/data/auth";
 import { LessonFlow } from "./lesson-flow";
@@ -15,7 +15,8 @@ export default async function LessonPage({ params }: PageProps<"/learn/lessons/[
   const lesson = getLesson(id);
   if (!lesson) notFound();
   await requireProfile();
-  const i = LESSONS.findIndex((l) => l.id === lesson.id);
-  const next = LESSONS[i + 1] ?? null;
+  const course = courseFor(langOfLesson(lesson.id));
+  const i = course.findIndex((l) => l.id === lesson.id);
+  const next = course[i + 1] ?? null;
   return <LessonFlow key={lesson.id} lesson={lesson} theory={theoryFor(lesson.id)} next={next && { id: next.id, title: next.title, emoji: next.emoji }} aiConfigured={isAIConfigured()} />;
 }

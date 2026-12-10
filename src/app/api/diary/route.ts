@@ -59,6 +59,7 @@ export async function POST(request: Request) {
     .insert({
       user_id: user.id,
       entry_date: entryDate,
+      language: profile.target_language ?? "en",
       duration_seconds: duration,
       audio_mime: mime,
       audio_bytes: audio.size,

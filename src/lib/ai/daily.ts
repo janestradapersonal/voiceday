@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { AIError, structuredCompletion } from "./client";
+import { langOf } from "../languages";
 import { languageName } from "./diary";
 import { MISTAKE_CATEGORIES, type DailyExpression, type DailyMistake, type DailyWord } from "../types";
 
@@ -85,10 +86,12 @@ export async function generateDailyContent(input: {
   excludeTerms: string[];
   focusCategory: string | null;
   recentTopics: string[];
+  target?: string;
 }): Promise<{ word: DailyWord; expression: DailyExpression; mistake: DailyMistake }> {
   const lang = languageName(input.translationLanguage);
+  const L = langOf(input.target).name;
   const system =
-    "You create one short, high-quality daily English micro-lesson for a language learner who also keeps a voice diary. " +
+    `You create one short, high-quality daily ${L} micro-lesson for a language learner who also keeps a voice diary. The word, expression, examples and mistake are all in ${L} (meaning and explanations in simple English). ` +
     "Choose vocabulary people actually use in everyday conversation (avoid academic or rare words). " +
     "The word and expression should be easy to use when talking about one's day, feelings, work or plans, so the learner can practise them in today's diary. " +
     "Translations must be accurate and natural.";

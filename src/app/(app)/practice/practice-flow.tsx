@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand";
 import { SpeakButton } from "@/components/speak-button";
+import { langOf } from "@/lib/languages";
 import { buttonClass } from "@/components/ui";
 import type { PracticeSession, StoryResult } from "@/lib/data/practice";
 import { canRecord, useVoice } from "./use-voice";
@@ -17,7 +18,8 @@ type ReviewOutcome = { choice: number; correct: boolean; answer: number; explana
 const noopSubscribe = () => () => {};
 const fmt = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
 
-export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: string; aiConfigured: boolean; plan: Plan; completed: PracticeSession | null }) {
+export function PracticeFlow({ name, aiConfigured, plan, completed, lang = "en" }: { name: string; aiConfigured: boolean; plan: Plan; completed: PracticeSession | null; lang?: string }) {
+  const { speech, name: langName } = langOf(lang);
   const micSupported = useSyncExternalStore(noopSubscribe, canRecord, () => true);
   const voice = useVoice();
   const [mode, setMode] = useState<"voice" | "text">("voice");
@@ -357,7 +359,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
             <div className={clsx("mt-5 rounded-3xl p-4", outcome.correct ? "bg-leaf-50 ring-1 ring-leaf-200" : "bg-sun-50 ring-1 ring-sun-200")}>
               <div className="flex items-center gap-2 text-lg font-black">
                 {outcome.correct ? <><Check className="size-6 text-leaf-600" strokeWidth={3} /> Nailed it!</> : <><Lightbulb className="size-6 text-sun-600" /> Not this time!</>}
-                <SpeakButton text={item.options[outcome.answer]} label="" />
+                <SpeakButton lang={speech} text={item.options[outcome.answer]} label="" />
               </div>
               <p className="mt-1 font-semibold text-ink-soft">{outcome.explanation}</p>
               {outcome.mastered && <p className="mt-2 flex items-center gap-1.5 text-sm font-black text-leaf-700"><Trophy className="size-4" /> Mastered! This one won&apos;t come back.</p>}
@@ -387,7 +389,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
                 <Mascot mood="happy" className="h-10" />
                 <div className="max-w-[85%] rounded-3xl rounded-bl-md bg-grape-50 px-4 py-3 font-bold text-ink ring-1 ring-grape-100">
                   {t.text}
-                  <div className="mt-1"><SpeakButton text={t.text} rate={0.95} /></div>
+                  <div className="mt-1"><SpeakButton lang={speech} text={t.text} rate={0.95} /></div>
                 </div>
               </div>
             ) : (
@@ -395,11 +397,11 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
                 <div className="max-w-[85%] rounded-3xl rounded-br-md bg-sun-100 px-4 py-3 font-semibold text-ink">{t.text}</div>
                 {t.fix ? (
                   <div className="max-w-[85%] rounded-2xl bg-leaf-50 px-3 py-2 text-sm ring-1 ring-leaf-200">
-                    <div className="flex items-start gap-1.5 font-bold text-leaf-700"><Check className="mt-0.5 size-4 shrink-0" strokeWidth={3} /> {t.fix} <SpeakButton text={t.fix} label="" /></div>
+                    <div className="flex items-start gap-1.5 font-bold text-leaf-700"><Check className="mt-0.5 size-4 shrink-0" strokeWidth={3} /> {t.fix} <SpeakButton lang={speech} text={t.fix} label="" /></div>
                     {t.tip && <p className="mt-0.5 font-semibold text-ink-soft">{t.tip}</p>}
                   </div>
                 ) : aiConfigured && t.text !== "…" && session.conversation[i + 1] ? (
-                  <div className="text-xs font-extrabold text-leaf-600">✓ Perfect English</div>
+                  <div className="text-xs font-extrabold text-leaf-600">✓ Perfect {langName}</div>
                 ) : null}
               </div>
             ),
@@ -418,7 +420,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
           ) : (
             <>
               {timeUp && <p className="mb-2 text-center text-sm font-bold text-sun-600">Last answer — then Pip will wrap up.</p>}
-              {inputArea("Answer Pip in English…")}
+              {inputArea(`Answer Pip in ${langName}…`)}
               {userTurns > 0 && !timeUp && (
                 <button onClick={() => setPhase("words")} disabled={busy} className="mx-auto mt-3 block text-sm font-extrabold text-muted hover:text-ink">End chat now →</button>
               )}
@@ -445,7 +447,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
             <div key={t.term} className={clsx("rounded-4xl bg-white p-4 shadow-soft ring-1", r ? (r.used && r.correct ? "ring-leaf-300" : "ring-sun-300") : "ring-line")}>
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xl font-black">{t.term}</div>
-                <SpeakButton text={t.term} label="" />
+                <SpeakButton lang={speech} text={t.term} label="" />
               </div>
               <div className="text-sm font-bold text-sun-600">{t.translation}</div>
               <p className="mt-1 text-sm text-ink-soft">{t.meaning}</p>
@@ -468,7 +470,7 @@ export function PracticeFlow({ name, aiConfigured, plan, completed }: { name: st
               <div className="mt-3 rounded-3xl bg-leaf-50 p-3 ring-1 ring-leaf-200">
                 <div className="text-xs font-extrabold text-leaf-700 uppercase">A natural way to say it</div>
                 <p className="font-semibold">{story.better}</p>
-                <SpeakButton text={story.better} />
+                <SpeakButton lang={speech} text={story.better} />
               </div>
             )}
             <button onClick={finish} className={buttonClass("primary", "lg", "mt-4 w-full")}>Finish my 3 minutes ✨</button>

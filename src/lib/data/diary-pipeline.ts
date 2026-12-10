@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { analyzeDiaryEntry, embedText, transcribeAudio } from "../ai/diary";
+import { levelFor } from "../languages";
 import { AIError, models } from "../ai/client";
 import { AUDIO_BUCKET, isAIConfigured } from "../config";
 import { addDays } from "../dates";
@@ -19,6 +20,7 @@ export async function getTargetTerms(supabase: SupabaseClient, profile: Profile,
       .from("vocabulary_items")
       .select("term")
       .eq("user_id", profile.id)
+      .eq("language", profile.target_language ?? "en")
       .eq("status", "difficult")
       .limit(3),
   ]);
@@ -57,6 +59,7 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
     return;
   }
 
+  const lang = (entry as { language?: string }).language ?? profile.target_language ?? "en";
   try {
     // 1) Transcription (skipped when retrying after a failed analysis)
     let transcript = entry.transcript;
@@ -66,7 +69,7 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
       const { data: blob, error } = await supabase.storage.from(AUDIO_BUCKET).download(entry.audio_path);
       if (error || !blob) throw new Error("Could not read the stored recording.");
       const ext = entry.audio_path.split(".").pop() ?? "webm";
-      transcript = await transcribeAudio(await blob.arrayBuffer(), `entry.${ext}`, entry.audio_mime ?? "audio/webm");
+      transcript = await transcribeAudio(await blob.arrayBuffer(), `entry.${ext}`, entry.audio_mime ?? "audio/webm", lang);
       await setStatus(supabase, entryId, {
         transcript,
         word_count: transcript.split(/\s+/).filter(Boolean).length,
@@ -87,9 +90,10 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
       transcript,
       inputType: entry.input_type ?? "audio",
       challenges: (openChallenges ?? []).map((c) => c.title),
-      level: profile.english_level,
+      level: levelFor(profile),
       translationLanguage: profile.translation_language,
       targetTerms,
+      target: lang,
     });
 
     // 3) Persist feedback, mistakes and vocabulary (idempotent on retry)
@@ -109,7 +113,7 @@ export async function processEntry(supabase: SupabaseClient, entryId: string, pr
     if (fbErr) throw fbErr;
     if (analysis.mistakes.length) {
       await supabase.from("entry_mistakes").insert(
-        analysis.mistakes.map((m) => ({ ...m, entry_id: entryId, user_id: profile.id })),
+        analysis.mistakes.map((m) => ({ ...m, entry_id: entryId, user_id: profile.id, language: lang })),
       );
     }
     if (analysis.vocabulary.length) {

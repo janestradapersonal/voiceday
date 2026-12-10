@@ -22,6 +22,7 @@ export async function POST() {
         user_id: profile.id,
         entry_date: session.session_date,
         input_type: "conversation",
+        language: session.language ?? "en",
         transcript: transcriptOf(session),
         word_count: userWords.split(/\s+/).filter(Boolean).length,
         duration_seconds: session.speaking_seconds,

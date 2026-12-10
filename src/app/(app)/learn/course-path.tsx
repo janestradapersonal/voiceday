@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { Flag, Star } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
-import { LESSONS, LEVELS } from "@/lib/content/lessons";
+import { levelsFor, type Lesson } from "@/lib/content/lessons";
 
 const W = 340; // drawing width (px)
 const STEP = 112; // vertical distance between stops
@@ -14,11 +14,11 @@ type Stop =
   | { kind: "lesson"; y: number; x: number; index: number; id: string };
 
 /** The course as a winding circuit: Pip stands at your next stop and walks forward as you finish lessons. */
-export function CoursePath({ stars, nextId }: { stars: Map<string, number>; nextId: string }) {
+export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesson[]; stars: Map<string, number>; nextId: string }) {
   const stops: Stop[] = [];
   let y = 40;
   let n = 0;
-  for (const { level, name } of LEVELS) {
+  for (const { level, name } of levelsFor(LESSONS)) {
     const items = LESSONS.filter((l) => l.level === level);
     stops.push({ kind: "level", y, level, name, done: items.filter((l) => stars.has(l.id)).length, total: items.length });
     y += FLAG;

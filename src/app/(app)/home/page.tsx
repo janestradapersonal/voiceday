@@ -4,7 +4,7 @@ import { Mascot } from "@/components/brand";
 import { CheckinCard } from "@/components/checkin-card";
 import { InstallAppBanner } from "@/components/pwa";
 import { ReminderToggle } from "@/components/reminder-toggle";
-import { LESSONS } from "@/lib/content/lessons";
+import { courseFor } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
 import { getFocusCategory } from "@/lib/data/daily";
 import { getPractice } from "@/lib/data/practice";
@@ -26,9 +26,10 @@ export default async function HomePage() {
   const stats = await getStats(supabase, profile);
   const [practice, focus, { data: lessonRows }] = await Promise.all([
     getPractice(supabase, profile.id, stats.today),
-    getFocusCategory(supabase, profile.id),
+    getFocusCategory(supabase, profile.id, profile.target_language),
     supabase.from("lesson_progress").select("lesson_id, stars").eq("user_id", profile.id),
   ]);
+  const LESSONS = courseFor(profile.target_language);
   const stars = new Map((lessonRows ?? []).map((r) => [r.lesson_id as string, r.stars as number]));
   const nextLesson =
     (focus && LESSONS.find((l) => l.categories.includes(focus.category) && (stars.get(l.id) ?? 0) < 3)) ||

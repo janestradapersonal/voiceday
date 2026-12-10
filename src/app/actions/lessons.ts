@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getLesson, starsFor } from "@/lib/content/lessons";
+import { getLesson, langOfLesson, starsFor } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
 
 /** Saves a finished lesson (keeps the best result) and adds its 3 words to the vocabulary bank. */
@@ -34,6 +34,7 @@ export async function completeLesson(lessonId: string, wrong: number) {
       user_id: profile.id,
       term: w.term,
       kind: w.term.includes(" ") ? "expression" : "word",
+      language: langOfLesson(lesson.id),
       level: lesson.level,
       meaning: w.meaning,
       example: w.example,

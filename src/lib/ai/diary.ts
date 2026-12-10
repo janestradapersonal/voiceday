@@ -3,6 +3,7 @@ import { toFile } from "openai";
 import { z } from "zod";
 import { AIError, getOpenAI, models, structuredCompletion, toAIError } from "./client";
 import { MISTAKE_CATEGORIES } from "../types";
+import { langOf } from "../languages";
 
 const LANGUAGE_NAMES: Record<string, string> = {
   es: "Spanish", ca: "Catalan", fr: "French", pt: "Portuguese", it: "Italian", de: "German",
@@ -10,18 +11,18 @@ const LANGUAGE_NAMES: Record<string, string> = {
 export const languageName = (code: string) => LANGUAGE_NAMES[code] ?? "Spanish";
 
 // ─── Transcription ──────────────────────────────────────────────────────────
-export async function transcribeAudio(audio: ArrayBuffer, filename: string, mime: string) {
+export async function transcribeAudio(audio: ArrayBuffer, filename: string, mime: string, target = "en") {
   const openai = getOpenAI();
   try {
     const file = await toFile(Buffer.from(audio), filename, { type: mime });
     const result = await openai.audio.transcriptions.create({
       model: models.transcribe(),
       file,
-      language: "en",
-      prompt: "A language learner speaking English about their day. Transcribe exactly what is said, keeping grammar mistakes.",
+      language: langOf(target).code,
+      prompt: `A language learner speaking ${langOf(target).name} about their day. Transcribe exactly what is said, keeping grammar mistakes.`,
     });
     const text = (result.text ?? "").trim();
-    if (text.replace(/[^a-zA-Z]/g, "").length < 3) {
+    if (text.replace(/[^\p{L}]/gu, "").length < 3) {
       throw new AIError("We couldn't hear any speech in this recording. Try again a bit closer to the microphone.", "empty");
     }
     return text;
@@ -150,15 +151,17 @@ export async function analyzeDiaryEntry(input: {
   level: string | null;
   translationLanguage: string;
   targetTerms: string[];
+  target?: string;
 }): Promise<DiaryAnalysis> {
+  const L = langOf(input.target).name;
   const system = [
-    `You are VoiceDay, a warm and encouraging English tutor reviewing a learner's ${input.inputType === "text" ? "written diary entry" : input.inputType === "conversation" ? "spoken chat with Pip (their AI friend)" : "spoken diary entry"}.`,
+    `You are VoiceDay, a warm and encouraging ${L} tutor reviewing a learner's ${input.inputType === "text" ? "written diary entry" : input.inputType === "conversation" ? "spoken chat with Pip (their AI friend)" : "spoken diary entry"}.`,
     "Rules:",
     input.inputType === "conversation"
       ? "- This is a transcript of a spoken chat. Lines starting with 'Pip:' are the tutor: never correct them and never take mistakes from them. Correct ONLY the learner's lines. corrected_text and natural_text contain only the learner's words (joined as one text). Ignore filler words and false starts."
       : input.inputType === "text"
       ? "- This entry was typed (often quickly on a phone): correct grammar, vocabulary and important spelling, but ignore missing capitals and casual punctuation."
-      : "- The transcript is spoken English: ignore filler words (um, uh), false starts and punctuation issues.",
+      : `- The transcript is spoken ${L}: ignore filler words (um, uh), false starts and punctuation issues.`,
     "- Preserve the learner's meaning and personality. The corrected version must stay close to their words; do not make it sound overly advanced.",
     "- Pick only the 3–5 most important, teachable mistakes. Skip tiny issues, especially for beginners.",
     "- Mark each one honestly: 'error' only if it is actually wrong; if it is correct but could sound more natural, use 'naturalness'. Prefer real errors.",

@@ -7,6 +7,8 @@ export type Profile = {
   native_language: string | null;
   translation_language: string;
   english_level: Level | null;
+  target_language: "en" | "fr";
+  french_level: Level | null;
   level_source: "self" | "placement" | null;
   goals: string[];
   daily_minutes: number;

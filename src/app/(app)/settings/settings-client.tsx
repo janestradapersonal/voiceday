@@ -36,6 +36,12 @@ export function SettingsForm({ profile }: { profile: Profile }) {
           </select>
         </label>
         <label className="block">
+          <span className="mb-1 block text-sm font-extrabold text-ink-soft">French level</span>
+          <select name="french_level" defaultValue={profile.french_level ?? "A1"} className={field}>
+            {LEVELS.map((l) => <option key={l}>{l}</option>)}
+          </select>
+        </label>
+        <label className="block">
           <span className="mb-1 block text-sm font-extrabold text-ink-soft">Daily time</span>
           <select name="daily_minutes" defaultValue={String(profile.daily_minutes)} className={field}>
             {[5, 10, 15, 20].map((m) => <option key={m} value={m}>{m === 20 ? "20+ minutes" : `${m} minutes`}</option>)}
