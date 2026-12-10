@@ -1,6 +1,6 @@
 /* VoiceDay service worker — makes the app installable and gives a friendly offline screen.
    Private data (pages, API, audio) is never cached: only static build assets and icons. */
-const VERSION = "voiceday-v1";
+const VERSION = "voiceday-v2";
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 
@@ -46,4 +46,39 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// Push reminders ("2 hours left to keep your streak").
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "VoiceDay", {
+      body: data.body || "Your 3 minutes are waiting!",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: "voiceday-reminder",
+      data: { url: data.url || "/home" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/home";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ("focus" in c) {
+          c.navigate(url);
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

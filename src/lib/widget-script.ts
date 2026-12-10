@@ -32,7 +32,7 @@ const happy = !data.error && data.activeToday;
 const ink = happy ? Color.white() : new Color("#23212b");
 const w = new ListWidget();
 const bg = new LinearGradient();
-bg.colors = happy ? [new Color("#ffc94d"), new Color("#ff9500")] : [new Color("#fff8ec"), new Color("#ffe1b0")];
+bg.colors = happy ? [new Color("#ffc94d"), new Color("#ff9500")] : [new Color("#eeedf3"), new Color("#c9c6d6")];
 bg.locations = [0, 1];
 w.backgroundGradient = bg;
 w.setPadding(12, 12, 12, 12);
@@ -50,7 +50,7 @@ if (data.error) {
   const img = await pip(data.mood);
   if (img) {
     const i = top.addImage(img);
-    i.imageSize = new Size(46, 54);
+    i.imageSize = new Size(52, 58);
   }
   top.addSpacer(4);
   const col = top.addStack();
@@ -64,8 +64,8 @@ if (data.error) {
   lbl.textColor = ink;
   w.addSpacer();
   const msg = w.addText(happy
-    ? "Done today! Pip is happy 🎉"
-    : data.streak > 0 ? "Pip misses you. Keep your streak!" : "Tell Pip about your day 🎙️");
+    ? "✅ Done today! Pip is happy"
+    : data.streak > 0 ? "⏳ Not done yet. Save your streak!" : "⏳ Do your 3 minutes today");
   msg.font = Font.boldRoundedSystemFont(12);
   msg.textColor = ink;
   msg.minimumScaleFactor = 0.7;

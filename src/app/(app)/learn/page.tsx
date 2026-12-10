@@ -1,27 +1,11 @@
-import { ArrowRight, BookOpenText, Star } from "lucide-react";
+import { ArrowRight, BookOpenText } from "lucide-react";
 import Link from "next/link";
-import { SectionTitle } from "@/components/ui";
-import { LESSONS, LEVELS } from "@/lib/content/lessons";
+import { LESSONS } from "@/lib/content/lessons";
+import { CoursePath } from "./course-path";
 import { requireProfile } from "@/lib/data/auth";
 import { getFocusCategory } from "@/lib/data/daily";
 
 export const metadata = { title: "Learn" };
-
-const TONES = {
-  sun: "bg-sun-100 ring-sun-200",
-  grape: "bg-grape-100 ring-grape-200",
-  leaf: "bg-leaf-100 ring-leaf-200",
-  coral: "bg-coral-100 ring-coral-200",
-  sky: "bg-sky-100 ring-sky-200",
-} as const;
-
-function Stars({ n }: { n: number }) {
-  return (
-    <span className="flex gap-0.5">
-      {[0, 1, 2].map((i) => <Star key={i} className={i < n ? "size-4 fill-sun-400 text-sun-500" : "size-4 text-line"} />)}
-    </span>
-  );
-}
 
 export default async function LearnPage() {
   const { supabase, profile } = await requireProfile();
@@ -58,40 +42,11 @@ export default async function LearnPage() {
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white text-coral-500 transition group-hover:translate-x-1"><ArrowRight className="size-6" /></span>
       </Link>
 
-      <SectionTitle action={<span className="text-sm font-extrabold text-muted">{doneCount}/{LESSONS.length} done</span>}>Your English course</SectionTitle>
-      <div className="mb-8 space-y-6">
-        {LEVELS.map(({ level, name }) => {
-          const items = LESSONS.filter((l) => l.level === level);
-          const done = items.filter((l) => stars.has(l.id)).length;
-          return (
-            <section key={level}>
-              <div className="mb-2 flex items-end justify-between gap-3 px-1">
-                <h3 className="text-lg font-black"><span className="mr-1.5 rounded-lg bg-ink px-1.5 py-0.5 text-sm text-white">{level}</span>{name}</h3>
-                <span className="shrink-0 text-xs font-extrabold text-muted">{done}/{items.length}</span>
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {items.map((l) => {
-                  const n = LESSONS.indexOf(l) + 1;
-                  const isNext = l.id === pick.id;
-                  return (
-                    <Link key={l.id} href={`/learn/lessons/${l.id}`} className={`flex items-center gap-3 rounded-3xl bg-white p-3 shadow-soft ring-1 transition hover:-translate-y-0.5 ${isNext ? "ring-2 ring-coral-300" : "ring-line"}`}>
-                      <span className={`relative grid size-12 shrink-0 place-items-center rounded-2xl text-2xl ring-1 ${TONES[l.color]}`}>
-                        {l.emoji}
-                        <span className="absolute -top-1.5 -left-1.5 grid size-5 place-items-center rounded-full bg-white text-[10px] font-black text-muted ring-1 ring-line">{n}</span>
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-black">{l.title}</div>
-                        <div className="truncate text-xs font-bold text-muted">{l.topic}</div>
-                      </div>
-                      <Stars n={stars.get(l.id) ?? 0} />
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h2 className="text-lg font-black">Your course</h2>
+        <span className="text-sm font-extrabold text-muted">{doneCount}/{LESSONS.length} done</span>
       </div>
+      <CoursePath stars={stars} nextId={pick.id} />
     </div>
   );
 }

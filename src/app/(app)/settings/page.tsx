@@ -6,6 +6,7 @@ import { signOut } from "@/app/actions/auth";
 import { LogOut } from "lucide-react";
 import { StreakBadgeSetting } from "@/components/pwa";
 import { WidgetSetup } from "@/components/widget-setup";
+import { ReminderToggle } from "@/components/reminder-toggle";
 
 export const metadata = { title: "Settings" };
 
@@ -19,6 +20,10 @@ export default async function SettingsPage() {
       <div className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
         <h2 className="text-lg font-black">AI features</h2>
         <p className="text-ink-soft">{isAIConfigured() ? "✅ Connected. Transcription, feedback and personalised lessons are active." : "⚠️ Not configured. Add GROQ_API_KEY (free) or OPENAI_API_KEY on the server to enable transcription and feedback."}</p>
+      </div>
+      <div id="reminders" className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
+        <h2 className="mb-1 text-lg font-black">🔔 Evening reminder</h2>
+        <ReminderToggle />
       </div>
       <div id="widget" className="rounded-4xl bg-white p-5 shadow-soft ring-1 ring-line">
         <h2 className="mb-1 text-lg font-black">📱 iPhone home-screen widget</h2>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { CheckinCard } from "@/components/checkin-card";
 import { InstallAppBanner } from "@/components/pwa";
+import { ReminderToggle } from "@/components/reminder-toggle";
 import { LESSONS } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
 import { getFocusCategory } from "@/lib/data/daily";
@@ -83,6 +84,7 @@ export default async function HomePage() {
       {/* Pip's message */}
       <CheckinCard activeToday={stats.activeToday} />
 
+      <ReminderToggle compact />
       <InstallAppBanner />
     </div>
   );
