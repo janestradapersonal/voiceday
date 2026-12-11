@@ -30,8 +30,10 @@ export async function GET(request: Request) {
   }
 
   const done = data.activeToday;
-  const png = await readFile(join(process.cwd(), "public/widget", done ? "pip-cheer.png" : "pip-sad.png"));
-  const pip = `data:image/png;base64,${png.toString("base64")}`;
+  const file = done ? "pip-cheer.png" : "pip-sad.png";
+  const pip = await readFile(join(process.cwd(), "public/widget", file))
+    .then((png) => `data:image/png;base64,${png.toString("base64")}`)
+    .catch(() => `${url.origin}/widget/${file}`); // fallback: the public file
   const pipH = 500;
   const pipW = Math.round((pipH * 456) / 510);
   const ink = done ? "#ffffff" : "#e7e8ee";
