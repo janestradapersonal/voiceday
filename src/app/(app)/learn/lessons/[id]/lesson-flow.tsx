@@ -13,7 +13,7 @@ import { buttonClass, ProgressBar } from "@/components/ui";
 import { Rich, TheoryBody } from "@/components/theory-view";
 import type { Exercise, Lesson, Task } from "@/lib/content/lessons";
 import type { TheoryCard } from "@/lib/content/theory";
-import { canRecord, useVoice } from "../../../practice/use-voice";
+import { canRecord, useVoice } from "@/components/use-voice";
 
 type Step = "scene" | "rule" | "practice" | "say" | "words" | "write" | "speak" | "done";
 type Feedback = { correct: boolean; why: string; answer: string };

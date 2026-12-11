@@ -1,25 +1,27 @@
 import clsx from "clsx";
-import { Check, Flag, Lock, Star } from "lucide-react";
+import { Check, Flag, Lock, Mic, Star } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { isPassed, levelsFor, lockedLevels, PASS_STARS, type Lesson } from "@/lib/content/lessons";
-import { vocabFor, wordsStopId } from "@/lib/content/vocab";
+import { speakStopId, vocabFor, wordsStopId } from "@/lib/content/vocab";
 
 const W = 340; // drawing width (px)
-const HALF = 80; // vertical distance lesson → vocabulary stop → next lesson
+const STEP = 68; // vertical distance lesson → speak → vocabulary → next lesson
 const FLAG = 92; // height of a level checkpoint
 const XS = [170, 262, 170, 78]; // zig-zag columns
 
 type Stop =
   | { kind: "level"; y: number; x: number; level: string; name: string; done: number; total: number; locked: boolean; prev: string | null }
   | { kind: "lesson"; y: number; x: number; index: number; id: string }
+  | { kind: "speak"; y: number; x: number; index: number; id: string }
   | { kind: "words"; y: number; x: number; index: number; id: string };
 
 /**
- * The course as a winding circuit: lessons are the big stops, with a mini vocabulary stop
- * between each one. Pip stands at your next stop and walks forward as you go.
+ * The course as a winding circuit. Each lesson has 3 stops — 📖 theory (the lesson), 🎙️ speak
+ * and 🔤 vocabulary: the 3 basics of a language, and the 3 stops of a day (in any order).
+ * `nextStop` ("lesson:id" / "speak:id" / "words:id") gets id="next" so Home can jump to it.
  */
-export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesson[]; stars: Map<string, number>; nextId: string }) {
+export function CoursePath({ lessons: LESSONS, stars, nextId, nextStop, speakToday }: { lessons: Lesson[]; stars: Map<string, number>; nextId: string; nextStop?: string; speakToday?: boolean }) {
   const stops: Stop[] = [];
   let y = 40;
   let n = 0;
@@ -33,10 +35,12 @@ export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesso
     items.forEach((l, k) => {
       const x = XS[n % XS.length];
       stops.push({ kind: "lesson", y, x, index: LESSONS.indexOf(l), id: l.id });
-      y += HALF;
       const nextX = k + 1 < items.length ? XS[(n + 1) % XS.length] : W / 2;
-      stops.push({ kind: "words", y, x: (x + nextX) / 2, index: LESSONS.indexOf(l), id: l.id });
-      y += HALF;
+      y += STEP;
+      stops.push({ kind: "speak", y, x: x + (nextX - x) / 3, index: LESSONS.indexOf(l), id: l.id });
+      y += STEP;
+      stops.push({ kind: "words", y, x: x + ((nextX - x) * 2) / 3, index: LESSONS.indexOf(l), id: l.id });
+      y += STEP;
       n++;
     });
     y += 8;
@@ -89,32 +93,42 @@ export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesso
         const l = LESSONS[s.index];
         const levelLocked = locked.has(l.level);
 
-        if (s.kind === "words") {
+        if (s.kind === "speak" || s.kind === "words") {
+          const speak = s.kind === "speak";
           const open = !levelLocked && stars.has(l.id);
-          const got = stars.get(wordsStopId(l.id));
+          const got = stars.get(speak ? speakStopId(l.id) : wordsStopId(l.id));
           const count = vocabFor(l).length;
+          const tone = speak ? "sun" : "leaf";
+          const sleepy = speak && open && !got && speakToday; // one chat a day
           const dot = (
             <span
               className={clsx(
                 "grid size-11 place-items-center rounded-2xl text-sm font-black shadow-soft ring-4 transition",
-                got ? "bg-leaf-500 text-white ring-leaf-100" : open ? "bg-white text-leaf-700 ring-leaf-300 group-hover:scale-105" : "bg-cream-2 text-muted ring-line",
+                got
+                  ? tone === "sun" ? "bg-sun-400 text-white ring-sun-100" : "bg-leaf-500 text-white ring-leaf-100"
+                  : open
+                    ? clsx("bg-white group-hover:scale-105", tone === "sun" ? "text-sun-700 ring-sun-300" : "text-leaf-700 ring-leaf-300")
+                    : "bg-cream-2 text-muted ring-line",
               )}
             >
-              {got ? <Check className="size-5" strokeWidth={3} /> : open ? "Aa" : <Lock className="size-4" />}
+              {got ? <Check className="size-5" strokeWidth={3} /> : !open ? <Lock className="size-4" /> : speak ? <Mic className="size-5" /> : "Aa"}
             </span>
           );
           const label = (
-            <span className={clsx("absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] font-extrabold", open ? "text-leaf-700" : "text-muted", s.x > W / 2 ? "right-14" : "left-14")}>
-              {count} words
+            <span className={clsx("absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] font-extrabold", open ? (tone === "sun" ? "text-sun-700" : "text-leaf-700") : "text-muted", s.x > W / 2 ? "right-14" : "left-14")}>
+              {speak ? (sleepy ? "Speak · tomorrow" : "Speak 2 min") : `${count} words`}
             </span>
           );
+          const key = `${s.kind}-${l.id}`;
+          const isFocus = nextStop === `${s.kind}:${l.id}`;
           return open ? (
-            <Link key={`w-${l.id}`} href={`/learn/words/${l.id}`} aria-label={`Vocabulary: ${l.title} (${count} words)`} className="group absolute -translate-x-1/2 -translate-y-1/2" style={{ left: s.x, top: s.y }}>
-              {dot}
+            <Link key={key} id={isFocus ? "next" : undefined} href={speak ? `/learn/speak/${l.id}` : `/learn/words/${l.id}`} aria-label={speak ? `Speaking: ${l.title}` : `Vocabulary: ${l.title} (${count} words)`} className={clsx("group absolute -translate-x-1/2 -translate-y-1/2 scroll-mt-40", sleepy && "opacity-70")} style={{ left: s.x, top: s.y }}>
+              {isFocus && <span className="absolute inset-0 animate-pulse-ring rounded-2xl bg-grape-400" />}
+              <span className="relative">{dot}</span>
               {label}
             </Link>
           ) : (
-            <div key={`w-${l.id}`} aria-label={`Vocabulary: ${l.title} (locked)`} className="absolute -translate-x-1/2 -translate-y-1/2 opacity-70" style={{ left: s.x, top: s.y }}>
+            <div key={key} aria-label={`${speak ? "Speaking" : "Vocabulary"}: ${l.title} (locked)`} className="absolute -translate-x-1/2 -translate-y-1/2 opacity-70" style={{ left: s.x, top: s.y }}>
               {dot}
               {label}
             </div>
@@ -139,7 +153,8 @@ export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesso
           <div key={l.id}>
             <Link
               href={`/learn/lessons/${l.id}`}
-              className="group absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+              id={nextStop === `lesson:${l.id}` ? "next" : undefined}
+              className="group absolute flex -translate-x-1/2 -translate-y-1/2 scroll-mt-40 flex-col items-center"
               style={{ left: s.x, top: s.y }}
               aria-label={`Lesson ${s.index + 1}: ${l.title}`}
             >

@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   // Local design preview only: /api/widget/image?demo=done|sad
   const demo = process.env.NODE_ENV !== "production" ? url.searchParams.get("demo") : null;
   const data = demo
-    ? { name: "Demo", streak: 12, activeToday: demo === "done", mood: demo === "done" ? ("cheer" as const) : ("sad" as const), today: "" }
+    ? { name: "Demo", streak: 12, activeToday: demo === "done", stops: demo === "done" ? 3 : 1, mood: demo === "done" ? ("cheer" as const) : ("sad" as const), today: "" }
     : await widgetData(url.searchParams.get("t") ?? "");
   const headers = { "Cache-Control": "no-store" };
   if ("error" in data) {
@@ -87,7 +87,7 @@ export async function GET(request: Request) {
             color: done ? "#6a3df0" : "#23212b",
           }}
         >
-          {done ? "Done!" : "Not yet"}
+          {done ? "Done!" : `${data.stops}/3 stops`}
         </div>
       </div>
     ),

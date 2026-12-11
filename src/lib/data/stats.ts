@@ -5,14 +5,15 @@ import type { Profile } from "../types";
 
 export type DayActivity = { date: string; learned: number; diaryMinutes: number; entries: number; diaryUnits: number; challenges: number };
 
-/** From this day on, a day counts only when today's session (theory + words + speaking) is completed. */
+/** On 2026-12-11 a day counted with the completed session; from 2026-12-12 it needs the 3 stops (theory, speak, vocab). */
 export const STRICT_DAY_FROM = "2026-12-11";
+export const STOPS_DAY_FROM = "2026-12-12";
 
 export async function getStats(supabase: SupabaseClient, profile: Profile) {
   const today = todayIn(profile.timezone);
   const since = addDays(today, -7 * 13);
 
-  const [sessionsRes, entriesRes, vocabRes, levelsRes, challengesRes, practiceRes] = await Promise.all([
+  const [sessionsRes, entriesRes, vocabRes, levelsRes, challengesRes, practiceRes, stopsRes] = await Promise.all([
     supabase
       .from("daily_sessions")
       .select("session_date, word_done, expression_done, review_done, mistake_done")
@@ -28,6 +29,7 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
       .limit(60),
     supabase.from("challenges").select("for_date, status, completed_at").eq("user_id", profile.id).eq("status", "done"),
     supabase.from("practice_sessions").select("session_date").eq("user_id", profile.id).eq("status", "completed"),
+    supabase.from("stop_log").select("day, kind").eq("user_id", profile.id).gte("day", STOPS_DAY_FROM),
   ]);
 
   const byDay = new Map<string, DayActivity>();
@@ -55,10 +57,15 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
   const challengesDone = (challengesRes.data ?? []).length;
   for (const c of challengesRes.data ?? []) get(c.for_date).challenges += 1;
 
-  const practiceDone = new Set((practiceRes.data ?? []).map((p) => p.session_date as string));
+  const kindsByDay = new Map<string, Set<string>>();
+  for (const s of stopsRes.data ?? []) {
+    if (!kindsByDay.has(s.day)) kindsByDay.set(s.day, new Set());
+    kindsByDay.get(s.day)!.add(s.kind);
+  }
   const activeDates = new Set([
     ...[...byDay.values()].filter((a) => a.date < STRICT_DAY_FROM && (a.learned || a.entries || a.challenges)).map((a) => a.date),
-    ...practiceDone,
+    ...(practiceRes.data ?? []).map((p) => p.session_date as string).filter((d) => d >= STRICT_DAY_FROM && d < STOPS_DAY_FROM),
+    ...[...kindsByDay].filter(([, k]) => k.size === 3).map(([d]) => d),
   ]);
   const vocab = vocabRes.data ?? [];
 

@@ -117,7 +117,7 @@ export function ProgressRing({
 
 export function PageHeader({ title, subtitle, action, eyebrow }: { title: string; subtitle?: string; action?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="mb-6 flex items-end justify-between gap-4">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         {eyebrow && <div className="mb-1 text-sm font-bold text-muted">{eyebrow}</div>}
         <h1 className="text-[28px] leading-tight font-black tracking-tight text-ink md:text-4xl">{title}</h1>

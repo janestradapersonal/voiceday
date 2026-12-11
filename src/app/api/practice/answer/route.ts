@@ -3,6 +3,7 @@ import { AIError } from "@/lib/ai/client";
 import { transcribeAudio } from "@/lib/ai/diary";
 import { judgeStory, pipReply } from "@/lib/ai/practice";
 import { levelFor } from "@/lib/languages";
+import { getLesson } from "@/lib/content/lessons";
 import { isAIConfigured, MAX_AUDIO_BYTES } from "@/lib/config";
 import { requireProfile } from "@/lib/data/auth";
 import { getPractice, recentMemory, type PracticeSession, type StoryResult } from "@/lib/data/practice";
@@ -122,12 +123,13 @@ export async function POST(request: Request) {
             name: profile.display_name?.split(" ")[0] ?? "friend",
             level: levelFor(profile),
             target,
+            focus: session.lesson_id ? getLesson(session.lesson_id)?.topic : null,
             memory: await recentMemory(supabase, profile.id),
             conversation,
             final,
           })
         : final
-          ? { reply: target === "fr" ? "Super conversation ! Maintenant, deux nouveaux mots." : "Great chat! Now let's learn two new words.", fix: "", tip: "" }
+          ? { reply: target === "fr" ? "Super conversation ! À demain." : "Great chat! See you tomorrow.", fix: "", tip: "" }
           : { reply: followUps[conversation.filter((t) => t.role === "user").length % followUps.length], fix: "", tip: "" };
       const userTurn = { ...conversation[conversation.length - 1], ...(out.fix ? { fix: out.fix, tip: out.tip } : {}) };
       patch.conversation = [...conversation.slice(0, -1), userTurn, { role: "pip", text: out.reply }];

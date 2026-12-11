@@ -38,7 +38,7 @@ export function Logo({ className, withTagline }: { className?: string; withTagli
   );
 }
 
-export type Mood = "happy" | "listening" | "cheer" | "sleepy" | "sad";
+export type Mood = "happy" | "listening" | "cheer" | "sleepy" | "sad" | "meh";
 
 /**
  * "Pip", VoiceDay's companion: a friendly little microphone.
@@ -95,8 +95,11 @@ export function Mascot({ className, mood = "happy" }: { className?: string; mood
           <path d="M43 66q-3 5 0 7q3-2 0-7z" fill="#7cc8ff" />
         </g>
       )}
+      {mood === "meh" && <path d="M42 47l11 -2M78 47l-11 -2" stroke="#23212b" strokeWidth="3" strokeLinecap="round" />}
       {mood === "cheer" ? (
         <path d="M50 70q10 12 20 0z" fill="#23212b" />
+      ) : mood === "meh" ? (
+        <path d="M51 75q9 -3 18 0" fill="none" stroke="#23212b" strokeWidth="3.5" strokeLinecap="round" />
       ) : mood === "sad" ? (
         <path d="M51 76q9 -7 18 0" fill="none" stroke="#23212b" strokeWidth="3.5" strokeLinecap="round" />
       ) : mood === "listening" ? (

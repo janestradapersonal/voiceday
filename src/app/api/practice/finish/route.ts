@@ -3,6 +3,8 @@ import { requireProfile } from "@/lib/data/auth";
 import { processEntry } from "@/lib/data/diary-pipeline";
 import { getPractice, PRACTICE_PLAN, transcriptOf } from "@/lib/data/practice";
 import { todayIn } from "@/lib/dates";
+import { logStop } from "@/lib/data/day-stops";
+import { speakStopId } from "@/lib/content/vocab";
 
 export const maxDuration = 120;
 
@@ -12,10 +14,10 @@ export async function POST() {
   const session = await getPractice(supabase, profile.id, todayIn(profile.timezone));
   if (!session) return NextResponse.json({ error: "No session for today." }, { status: 404 });
   if (session.status === "completed") return NextResponse.json({ entryId: session.entry_id });
-  // The day only counts with the 3 stops: theory checks, the vocabulary stop and at least 3 answers to Pip.
+  // The speaking stop needs at least 3 answers to Pip.
   const answers = session.conversation.filter((t) => t.role === "user").length;
-  if (session.review_items.some((r) => !r.result) || !session.story || answers < PRACTICE_PLAN.minAnswers) {
-    return NextResponse.json({ error: `Finish the 3 stops first: theory, words and at least ${PRACTICE_PLAN.minAnswers} answers to Pip.` }, { status: 409 });
+  if (answers < PRACTICE_PLAN.minAnswers) {
+    return NextResponse.json({ error: `Answer Pip at least ${PRACTICE_PLAN.minAnswers} times first.` }, { status: 409 });
   }
 
   const userWords = session.conversation.filter((t) => t.role === "user").map((t) => t.text).join(" ");
@@ -40,6 +42,12 @@ export async function POST() {
   }
 
   await supabase.from("practice_sessions").update({ status: "completed", completed_at: new Date().toISOString(), entry_id: entryId }).eq("id", session.id);
+  // 🎙️ Speak stop done: for today's 3 stops and for the lesson's stop on the path.
+  await logStop(supabase, profile, "speak", session.lesson_id ?? "chat");
+  if (session.lesson_id) {
+    const now = new Date().toISOString();
+    await supabase.from("lesson_progress").upsert({ user_id: profile.id, lesson_id: speakStopId(session.lesson_id), stars: 3, best_score: answers, total: answers, attempts: 1, completed_at: now, updated_at: now });
+  }
   if (entryId) await processEntry(supabase, entryId, profile); // errors are stored on the entry; the session still counts
   return NextResponse.json({ entryId });
 }

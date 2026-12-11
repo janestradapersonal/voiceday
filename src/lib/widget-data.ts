@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { computeStreak, todayIn } from "@/lib/dates";
 
-export type WidgetData = { name: string | null; streak: number; activeToday: boolean; mood: "cheer" | "sad"; today: string };
+export type WidgetData = { name: string | null; streak: number; activeToday: boolean; stops: number; mood: "cheer" | "sad"; today: string };
 
 /** Streak + whether today is done, for the widget token (?t=...). Never returns diary content. */
 export async function widgetData(token: string): Promise<WidgetData | { error: "invalid_token" | "unavailable" }> {
@@ -15,9 +15,9 @@ export async function widgetData(token: string): Promise<WidgetData | { error: "
   const { data, error } = await supabase.rpc("widget_status", { p_token_hash: hash });
   if (error) return { error: "unavailable" };
   if (!data) return { error: "invalid_token" };
-  const { name, timezone, dates } = data as { name: string; timezone: string; dates: string[] };
+  const { name, timezone, dates, today_stops } = data as { name: string; timezone: string; dates: string[]; today_stops?: number };
   const today = todayIn(timezone || "Europe/Madrid");
   const active = new Set(dates);
   const activeToday = active.has(today);
-  return { name: name || null, streak: computeStreak(active, today), activeToday, mood: activeToday ? "cheer" : "sad", today };
+  return { name: name || null, streak: computeStreak(active, today), activeToday, stops: activeToday ? 3 : Math.min(3, today_stops ?? 0), mood: activeToday ? "cheer" : "sad", today };
 }

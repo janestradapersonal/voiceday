@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { ButtonLink, Card, Chip, PageHeader } from "@/components/ui";
 import { requireProfile } from "@/lib/data/auth";
-import { formatDuration, formatLongDate } from "@/lib/dates";
+import { formatDuration, formatLongDate, todayIn } from "@/lib/dates";
+import { lastGoals } from "@/lib/data/practice";
 import type { DiaryEntry } from "@/lib/types";
 import { MOOD_EMOJI } from "@/lib/moods";
 
@@ -33,7 +34,21 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
     const safe = query.replace(/[%_,()]/g, " ");
     req = req.or(`title.ilike.%${safe}%,transcript.ilike.%${safe}%,summary.ilike.%${safe}%`);
   }
-  const { data } = await req;
+  const today = todayIn(profile.timezone);
+  const [{ data }, goals, latest] = await Promise.all([
+    req,
+    lastGoals(supabase, profile.id, today, profile.target_language ?? "en"),
+    supabase
+      .from("diary_entries")
+      .select("entry_date, goals_mentioned")
+      .eq("user_id", profile.id)
+      .eq("language", profile.target_language ?? "en")
+      .eq("entry_date", today)
+      .not("goals_mentioned", "is", null)
+      .limit(5),
+  ]);
+  // Goals you set today are for tomorrow; goals from before today are the ones Pip asks about.
+  const forTomorrow = [...new Set((latest.data ?? []).flatMap((r) => (r.goals_mentioned as string[]) ?? []))];
   const entries = (data ?? []) as DiaryEntry[];
 
   const groups = new Map<string, DiaryEntry[]>();
@@ -50,13 +65,46 @@ export default async function DiaryPage({ searchParams }: PageProps<"/diary">) {
         action={
           <div className="flex gap-2">
             <ButtonLink href="/diary/calendar" variant="soft" aria-label="Memories calendar"><CalendarDays className="size-5" /> <span className="hidden sm:inline">Calendar</span></ButtonLink>
-            <ButtonLink href="/diary/record?mode=write" className="hidden sm:inline-flex" variant="soft"><PenLine className="size-5" /> Write</ButtonLink>
-            <ButtonLink href="/diary/record" variant="grape" className="hidden sm:inline-flex"><Mic className="size-5" /> Record</ButtonLink>
+            <ButtonLink href="/diary/record?mode=write" variant="soft"><PenLine className="size-5" /> Write</ButtonLink>
+            <ButtonLink href="/diary/record" variant="grape"><Mic className="size-5" /> Record</ButtonLink>
           </div>
         }
       />
 
       {deleted && <p className="mb-4 rounded-2xl bg-leaf-100 px-4 py-2.5 text-sm font-bold text-leaf-700">Entry deleted, including its audio.</p>}
+
+      {!query && (forTomorrow.length > 0 || goals) && (
+        <section className="mb-6 overflow-hidden rounded-5xl bg-gradient-to-br from-sun-300 to-coral-300 p-5 shadow-lift">
+          {forTomorrow.length > 0 && (
+            <>
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-black text-ink">🎯 Goals for tomorrow</h2>
+                <span className="text-xs font-extrabold text-ink/70">set today</span>
+              </div>
+              <ul className="mt-3 space-y-2">
+                {forTomorrow.map((g) => (
+                  <li key={g} className="flex items-start gap-2.5 rounded-2xl bg-white/85 px-3.5 py-2.5 font-bold text-ink"><span className="mt-0.5 size-5 shrink-0 rounded-md border-2 border-coral-400" /> {g}</li>
+                ))}
+              </ul>
+              <p className="mt-3 text-sm font-bold text-ink/80">Tomorrow Pip will open your speaking stop asking if you did them. 💪</p>
+            </>
+          )}
+          {goals && (
+            <div className={forTomorrow.length ? "mt-5 border-t-2 border-white/50 pt-4" : ""}>
+              <div className="flex items-center justify-between">
+                <h2 className={forTomorrow.length ? "text-base font-black text-ink" : "text-xl font-black text-ink"}>🎯 Did you do them?</h2>
+                <span className="text-xs font-extrabold text-ink/70">from {formatLongDate(goals.date)}</span>
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {goals.goals.map((g) => (
+                  <li key={g} className="rounded-2xl bg-white/70 px-3.5 py-2 text-sm font-bold text-ink">{g}</li>
+                ))}
+              </ul>
+              <Link href="/learn#next" className="mt-3 inline-flex rounded-full bg-ink px-4 py-2 text-sm font-black text-white">Tell Pip 🎙️</Link>
+            </div>
+          )}
+        </section>
+      )}
 
       <form className="relative mb-6" role="search">
         <Search className="absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" />

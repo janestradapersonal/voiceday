@@ -3,11 +3,11 @@ import { ArrowRight, Check, Flame } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { InstallAppBanner } from "@/components/pwa";
-import { courseFor, pickNextLesson } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
-import { getFocusCategory } from "@/lib/data/daily";
-import { getPractice, PRACTICE_PLAN } from "@/lib/data/practice";
+import { getTodayStops } from "@/lib/data/day-stops";
+import { getPractice } from "@/lib/data/practice";
 import { getStats } from "@/lib/data/stats";
+import { todayIn } from "@/lib/dates";
 
 export const metadata = { title: "Home" };
 
@@ -21,28 +21,31 @@ function greeting(timeZone: string) {
 
 const dayLetter = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "narrow", timeZone: "UTC" });
 
-/** Home: your streak (big), today's 3 stops, and your next lesson. Nothing else. */
+/** How Pip and the streak card look with 0, 1, 2 or 3 of today's stops done. */
+const MOOD = [
+  { mood: "sad", bg: "from-[#5b6175] to-[#2b2f3d]", flame: "text-white/60", text: "Pip is sad — do your 3 stops to keep your streak." },
+  { mood: "meh", bg: "from-[#6c6390] to-[#3b3655]", flame: "fill-sun-300/40 text-sun-300", text: "1 of 3 — Pip feels a bit better. Two more!" },
+  { mood: "happy", bg: "from-grape-400 to-grape-700", flame: "fill-sun-300/70 text-sun-300", text: "2 of 3 — almost there! One more stop." },
+  { mood: "cheer", bg: "from-grape-500 via-grape-600 to-coral-400", flame: "fill-sun-300 text-sun-300", text: "Day done — Pip is happy! 🎉" },
+] as const;
+
+/** Home: your streak (big) and today's 3 stops — in any order, on the Learn path. */
 export default async function HomePage() {
   const { supabase, profile } = await requireProfile();
-  const stats = await getStats(supabase, profile);
-  const [practice, focus, { data: lessonRows }] = await Promise.all([
-    getPractice(supabase, profile.id, stats.today),
-    getFocusCategory(supabase, profile.id, profile.target_language),
-    supabase.from("lesson_progress").select("lesson_id, stars").eq("user_id", profile.id),
+  const [stats, today, practice] = await Promise.all([
+    getStats(supabase, profile),
+    getTodayStops(supabase, profile),
+    getPractice(supabase, profile.id, todayIn(profile.timezone)),
   ]);
-  const course = courseFor(profile.target_language);
-  const stars = new Map((lessonRows ?? []).map((r) => [r.lesson_id as string, r.stars as number]));
-  const nextLesson = pickNextLesson(course, stars, focus?.category);
   const name = profile.display_name?.split(" ")[0] ?? "friend";
-
-  const done = practice?.status === "completed";
-  const answers = practice?.conversation.filter((t) => t.role === "user").length ?? 0;
+  const speakDone = today.speak || practice?.status === "completed";
   const stops = [
-    { icon: "📖", label: "Theory", ok: done || (!!practice?.review_items.length && practice.review_items.every((r) => r.result)) },
-    { icon: "🔤", label: "Words", ok: done || !!practice?.story },
-    { icon: "🎙️", label: "Speak", ok: done || answers >= PRACTICE_PLAN.minAnswers },
+    { icon: "📖", label: "Theory", ok: today.theory },
+    { icon: "🔤", label: "Vocabulary", ok: today.vocab },
+    { icon: "🎙️", label: "Speak", ok: speakDone },
   ];
   const doneStops = stops.filter((s) => s.ok).length;
+  const look = MOOD[doneStops];
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
@@ -52,18 +55,19 @@ export default async function HomePage() {
       <section
         className={clsx(
           "relative animate-rise overflow-hidden rounded-5xl p-5 text-white shadow-lift",
-          stats.activeToday ? "bg-gradient-to-br from-grape-500 via-grape-600 to-coral-400" : "bg-gradient-to-br from-[#5b6175] to-[#2b2f3d]",
+          "bg-gradient-to-br transition-colors",
+          look.bg,
         )}
       >
         <div className="flex items-center">
           <div className="flex-1">
             <div className="flex items-center gap-1 text-7xl leading-none font-black tracking-tight">
-              <Flame className={clsx("size-12", stats.activeToday ? "fill-sun-300 text-sun-300" : "text-white/60")} />
+              <Flame className={clsx("size-12", look.flame)} />
               {stats.streak}
             </div>
             <div className="mt-1 font-extrabold opacity-90">{stats.streak === 1 ? "day streak" : "days streak"} · best {stats.longestStreak}</div>
           </div>
-          <Mascot mood={stats.activeToday ? "cheer" : "sad"} className="h-28 shrink-0 drop-shadow-lg" />
+          <Mascot mood={look.mood} className="h-28 shrink-0 drop-shadow-lg" />
         </div>
         <div className="mt-4 flex justify-between rounded-3xl bg-white/12 px-3 py-2.5">
           {stats.weekDone.map((d) => {
@@ -85,7 +89,7 @@ export default async function HomePage() {
           })}
         </div>
         <p className="mt-3 text-sm font-bold opacity-95">
-          {stats.activeToday ? "Day done — Pip is happy! 🎉" : stats.streak > 0 ? "Do today's 3 stops to keep your streak alive." : "Do today's 3 stops to start a streak."}
+          {look.text}
         </p>
       </section>
 
@@ -102,31 +106,21 @@ export default async function HomePage() {
                 {s.icon}
                 {s.ok && <span className="absolute -right-2 -bottom-1 grid size-5 place-items-center rounded-full bg-leaf-500 text-white"><Check className="size-3" strokeWidth={4} /></span>}
               </span>
-              <span className={clsx("text-sm font-black", s.ok ? "text-leaf-700" : "text-ink-soft")}>{s.label}</span>
+              <span className={clsx("text-center text-sm leading-tight font-black", s.ok ? "text-leaf-700" : "text-ink-soft")}>{s.label}</span>
             </div>
           ))}
         </div>
+        <p className="mt-3 text-center text-xs font-bold text-muted">Any order · all 3 are on your Learn path</p>
         <Link
-          href={done && practice?.entry_id ? `/diary/${practice.entry_id}` : "/practice"}
+          href="/learn#next"
           className={clsx(
-            "mt-4 flex items-center justify-center gap-2 rounded-3xl py-4 text-lg font-black transition active:scale-[0.98]",
-            done ? "bg-leaf-50 text-leaf-700 ring-1 ring-leaf-200" : "bg-grape-500 text-white shadow-[0_5px_0_0_var(--color-grape-700)]",
+            "mt-3 flex items-center justify-center gap-2 rounded-3xl py-4 text-lg font-black transition active:scale-[0.98]",
+            doneStops === 3 ? "bg-leaf-50 text-leaf-700 ring-1 ring-leaf-200" : "bg-grape-500 text-white shadow-[0_5px_0_0_var(--color-grape-700)]",
           )}
         >
-          {done ? <>See today&apos;s corrections <ArrowRight className="size-5" /></> : practice ? <>Continue <ArrowRight className="size-5" /></> : <>Start today <ArrowRight className="size-5" /></>}
+          {doneStops === 3 ? <>Keep learning <ArrowRight className="size-5" /></> : doneStops ? <>Continue: {3 - doneStops} to go <ArrowRight className="size-5" /></> : <>Start today <ArrowRight className="size-5" /></>}
         </Link>
       </section>
-
-      {/* 3. Next lesson */}
-      <Link href="/learn" className="flex animate-rise items-center gap-4 rounded-5xl bg-white p-4 shadow-soft ring-1 ring-line transition hover:-translate-y-0.5">
-        <span className="grid size-14 shrink-0 place-items-center rounded-3xl bg-sun-100 text-3xl">{nextLesson.emoji}</span>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-extrabold text-muted uppercase">Next lesson · {nextLesson.level}</div>
-          <div className="truncate text-lg font-black">{nextLesson.title}</div>
-          <div className="truncate text-sm font-bold text-ink-soft">{nextLesson.topic}</div>
-        </div>
-        <ArrowRight className="size-5 shrink-0 text-muted" />
-      </Link>
 
       <InstallAppBanner />
     </div>

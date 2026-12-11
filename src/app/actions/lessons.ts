@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getLesson, isLessonLocked, langOfLesson, starsFor } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
 import { vocabFor, wordsStopId } from "@/lib/content/vocab";
+import { logStop } from "@/lib/data/day-stops";
 
 /** Saves a finished lesson (keeps the best result) and adds its 3 words to the vocabulary bank. */
 export async function completeLesson(lessonId: string, wrong: number) {
@@ -30,6 +31,7 @@ export async function completeLesson(lessonId: string, wrong: number) {
     completed_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   });
+  await logStop(supabase, profile, "theory", lesson.id);
 
   let added = 0;
   for (const w of lesson.words) {
@@ -49,6 +51,7 @@ export async function completeLesson(lessonId: string, wrong: number) {
     if (!error) added++;
   }
   revalidatePath("/learn");
+  revalidatePath("/home");
   return { stars, score, total, added, firstTime: !prev };
 }
 
@@ -77,6 +80,7 @@ export async function completeWordsStop(lessonId: string, wrong: number) {
     updated_at: new Date().toISOString(),
   });
 
+  await logStop(supabase, profile, "vocab", lesson.id);
   const language = langOfLesson(lesson.id);
   for (const w of items.filter((x) => x.translation)) {
     const { data: existing } = await supabase.from("vocabulary_items").select("id").eq("user_id", profile.id).ilike("term", w.term).maybeSingle();

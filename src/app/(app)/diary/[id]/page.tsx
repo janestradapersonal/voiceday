@@ -81,6 +81,18 @@ export default async function EntryPage({ params }: PageProps<"/diary/[id]">) {
         </div>
       </div>
 
+      {(entry.goals_mentioned ?? []).length > 0 && (
+        <section className="animate-rise rounded-5xl bg-gradient-to-br from-sun-300 to-coral-300 p-5 shadow-lift">
+          <h2 className="text-xl font-black text-ink">🎯 Your goals for {entry.entry_date === today ? "tomorrow" : "the next day"}</h2>
+          <ul className="mt-3 space-y-2">
+            {entry.goals_mentioned!.map((g) => (
+              <li key={g} className="flex items-start gap-2.5 rounded-2xl bg-white/85 px-3.5 py-2.5 font-bold text-ink"><span className="mt-0.5 size-5 shrink-0 rounded-md border-2 border-coral-400" /> {g}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm font-bold text-ink/80">Pip will ask you if you did them in your next speaking stop.</p>
+        </section>
+      )}
+
       {!ready && <ProcessingState entryId={entry.id} status={entry.status} message={entry.error_message} />}
 
       {entry.used_terms?.length > 0 && (

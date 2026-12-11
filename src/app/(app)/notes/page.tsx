@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BookMarked, BookOpen, Languages, Lock } from "lucide-react";
+import { BookMarked, BookOpen, Languages, Lock, Target } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { SpeakButton } from "@/components/speak-button";
@@ -9,6 +9,8 @@ import { theoryFor } from "@/lib/content/theory";
 import { vocabFor, wordsStopId } from "@/lib/content/vocab";
 import { requireProfile } from "@/lib/data/auth";
 import { langOf } from "@/lib/languages";
+import { todayIn } from "@/lib/dates";
+import { MistakesBook } from "./mistakes-book";
 
 export const metadata = { title: "My notes" };
 
@@ -16,9 +18,10 @@ export const metadata = { title: "My notes" };
 export default async function NotesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
   const showWords = tab === "words";
+  const showMistakes = tab === "mistakes";
   const { supabase, profile } = await requireProfile();
   const language = profile.target_language ?? "en";
-  const [{ data: rows }, { data: bank }] = await Promise.all([
+  const [{ data: rows }, { data: bank }, { data: mistakes }] = await Promise.all([
     supabase.from("lesson_progress").select("lesson_id").eq("user_id", profile.id),
     supabase
       .from("vocabulary_items")
@@ -28,6 +31,14 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
       .in("source", ["daily", "diary", "manual"])
       .order("created_at", { ascending: false })
       .limit(300),
+    supabase
+      .from("entry_mistakes")
+      .select("rule, category, original, corrected, explanation, severity, created_at, entry_id")
+      .eq("user_id", profile.id)
+      .eq("language", language)
+      .eq("severity", "error")
+      .order("created_at", { ascending: false })
+      .limit(1000),
   ]);
   const done = new Set((rows ?? []).map((r) => r.lesson_id as string));
   const lang = langOf(language);
@@ -36,12 +47,13 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
   const wordsCount = chapters.reduce((n, l) => n + vocabFor(l).length, 0) + (bank?.length ?? 0);
 
   const tabs = (
-    <div className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-cream-2 p-1 ring-1 ring-line">
+    <div className="mb-5 grid grid-cols-3 gap-1 rounded-full bg-cream-2 p-1 ring-1 ring-line">
       {[
-        { href: "/notes", on: !showWords, icon: <BookOpen className="size-4" />, label: "Grammar", n: chapters.length },
+        { href: "/notes", on: !showWords && !showMistakes, icon: <BookOpen className="size-4" />, label: "Grammar", n: chapters.length },
         { href: "/notes?tab=words", on: showWords, icon: <Languages className="size-4" />, label: "Vocabulary", n: wordsCount },
+        { href: "/notes?tab=mistakes", on: showMistakes, icon: <Target className="size-4" />, label: "Mistakes", n: mistakes?.length ?? 0 },
       ].map((t) => (
-        <Link key={t.label} href={t.href} className={clsx("flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-black transition", t.on ? "bg-white text-ink shadow-soft" : "text-ink-soft")}>
+        <Link key={t.label} href={t.href} className={clsx("flex items-center justify-center gap-1.5 rounded-full py-2.5 text-[13px] font-black transition sm:text-sm", t.on ? "bg-white text-ink shadow-soft" : "text-ink-soft")}>
           {t.icon} {t.label} <span className={clsx("rounded-full px-2 text-xs", t.on ? "bg-grape-100 text-grape-700" : "bg-white/70")}>{t.n}</span>
         </Link>
       ))}
@@ -59,7 +71,9 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
       </div>
       {tabs}
 
-      {chapters.length === 0 && !bank?.length ? (
+      {showMistakes ? (
+        <MistakesBook rows={mistakes ?? []} weekAgo={new Date(Date.parse(`${todayIn(profile.timezone)}T00:00:00Z`) - 7 * 864e5).toISOString()} />
+      ) : chapters.length === 0 && !bank?.length ? (
         <div className="flex flex-col items-center rounded-5xl bg-white p-8 text-center shadow-soft ring-1 ring-line">
           <Mascot mood="cheer" className="h-32" />
           <h2 className="mt-4 text-xl font-black">Your book is empty… for now!</h2>
