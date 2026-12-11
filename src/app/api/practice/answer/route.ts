@@ -16,6 +16,36 @@ const FALLBACK_FOLLOW_UPS: Record<string, string[]> = {
   fr: ["C'est intéressant ! Raconte-moi plus.", "Et comment tu te sentais ?", "Et après, qu'est-ce qui s'est passé ?", "Quel a été le meilleur moment ?", "Et demain, qu'est-ce que tu vas faire ?"],
 };
 
+type Ctx = Awaited<ReturnType<typeof requireProfile>>;
+
+/** Saves today's new terms in the vocabulary bank and ticks off today's daily lesson. */
+async function saveNewTerms(supabase: Ctx["supabase"], profile: Ctx["profile"], session: PracticeSession, target: string) {
+  const { data: daily } = await supabase.from("daily_sessions").select("*").eq("user_id", profile.id).eq("session_date", session.session_date).maybeSingle();
+  for (const t of session.new_terms) {
+    const { data: existing } = await supabase.from("vocabulary_items").select("id").eq("user_id", profile.id).ilike("term", t.term).maybeSingle();
+    if (existing) continue;
+    const src = t.kind === "word" ? daily?.word : daily?.expression;
+    await supabase.from("vocabulary_items").insert({
+      user_id: profile.id,
+      term: t.term,
+      kind: t.kind,
+      level: src?.level ?? levelFor(profile) ?? "B1",
+      language: target,
+      meaning: t.meaning,
+      translation: t.translation,
+      translation_language: profile.translation_language,
+      example: t.example,
+      example_translation: src?.exampleTranslation ?? null,
+      pronunciation: src?.pronunciation ?? null,
+      category: src?.category ?? "general",
+      source: "daily",
+    });
+  }
+  if (daily) {
+    await supabase.from("daily_sessions").update({ word_done: true, expression_done: true, mistake_done: true, review_done: true }).eq("id", daily.id);
+  }
+}
+
 /**
  * One answer in today's session — spoken (audio) or typed (text).
  * step = review (index + choice, tap to choose) · turn (chat with Pip; final=true closes the chat) · story (use the 2 new words).
@@ -59,6 +89,16 @@ export async function POST(request: Request) {
       .update({ review_items: session.review_items.map((r, i) => (i === index ? { ...r, result: { choice, correct } } : r)) })
       .eq("id", session.id);
     return NextResponse.json({ correct, answer: item.answer, explanation: item.explanation, mastered });
+  }
+
+  // Vocabulary stop finished (flashcards + quiz on the client): save the words, mark the stop done.
+  if (step === "vocab") {
+    if (!session.story) {
+      await saveNewTerms(supabase, profile, session, target);
+      const story: StoryResult = { text: "", terms: session.new_terms.map((t) => ({ term: t.term, used: true, correct: true, note: "" })), feedback: "vocab", better: "" };
+      await supabase.from("practice_sessions").update({ story }).eq("id", session.id);
+    }
+    return NextResponse.json({ ok: true });
   }
 
   try {
@@ -105,31 +145,7 @@ export async function POST(request: Request) {
             better: "",
           };
       patch.story = story;
-      // Save the two new terms in the vocabulary bank and tick off today's lesson.
-      const { data: daily } = await supabase.from("daily_sessions").select("*").eq("user_id", profile.id).eq("session_date", session.session_date).maybeSingle();
-      for (const t of session.new_terms) {
-        const { data: existing } = await supabase.from("vocabulary_items").select("id").eq("user_id", profile.id).ilike("term", t.term).maybeSingle();
-        if (existing) continue;
-        const src = t.kind === "word" ? daily?.word : daily?.expression;
-        await supabase.from("vocabulary_items").insert({
-          user_id: profile.id,
-          term: t.term,
-          kind: t.kind,
-          level: src?.level ?? levelFor(profile) ?? "B1",
-          language: target,
-          meaning: t.meaning,
-          translation: t.translation,
-          translation_language: profile.translation_language,
-          example: t.example,
-          example_translation: src?.exampleTranslation ?? null,
-          pronunciation: src?.pronunciation ?? null,
-          category: src?.category ?? "general",
-          source: "daily",
-        });
-      }
-      if (daily) {
-        await supabase.from("daily_sessions").update({ word_done: true, expression_done: true, mistake_done: true, review_done: true }).eq("id", daily.id);
-      }
+      await saveNewTerms(supabase, profile, session, target);
       result = { ...result, ...story };
     } else {
       return NextResponse.json({ error: "Invalid step." }, { status: 400 });

@@ -10,7 +10,8 @@ import type { Profile } from "../types";
 import { ensureCheckin } from "./checkin";
 import { ensureDailySession } from "./daily";
 
-export const PRACTICE_PLAN = { reviewSeconds: 30, chatSeconds: 120, storySeconds: 30 };
+/** Today's session: 3 stops — theory (a card + 3 checks), vocabulary, and speaking (2 min AND at least 3 answers). */
+export const PRACTICE_PLAN = { theorySeconds: 60, vocabSeconds: 45, chatSeconds: 120, minAnswers: 3 };
 
 export const REVIEW_COUNT = 3;
 

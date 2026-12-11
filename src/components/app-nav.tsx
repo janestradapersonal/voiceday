@@ -56,7 +56,7 @@ export function Sidebar({ name, streak }: { name: string; streak: number }) {
             <Mic className="size-5" />
           </span>
           <div>
-            <div className="font-black">Your 3 minutes</div>
+            <div className="font-black">Today&apos;s 3 stops</div>
             <div className="text-xs font-semibold text-white/80">Every day</div>
           </div>
         </div>
@@ -105,7 +105,7 @@ export function BottomNav() {
     <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(env(safe-area-inset-bottom),10px)] lg:hidden">
       <div className="mx-auto flex max-w-md items-end rounded-[28px] bg-white px-2 pt-1.5 pb-1 shadow-lift ring-1 ring-line">
         {left.map((i) => <Item key={i.href} {...i} />)}
-        <Link href="/practice" aria-label="Start your 3 minutes" className="relative -mt-7 flex flex-1 flex-col items-center">
+        <Link href="/practice" aria-label="Start today's 3 stops" className="relative -mt-7 flex flex-1 flex-col items-center">
           <span
             className={clsx(
               "grid size-16 place-items-center rounded-full bg-gradient-to-b from-sun-400 to-sun-600 text-white shadow-sun ring-[5px] ring-cream transition active:scale-95",

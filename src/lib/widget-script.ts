@@ -5,21 +5,15 @@ export function buildWidgetScript(token: string, base: string) {
 const TOKEN = "${token}";
 const BASE = "${base}";
 
-async function load() {
-  try {
-    const r = new Request(BASE + "/api/widget?t=" + TOKEN);
-    r.timeoutInterval = 15;
-    return await r.loadJSON();
-  } catch (e) {
-    return { error: "offline" };
-  }
-}
-
-async function pip(mood) {
+// The whole widget is one picture drawn by VoiceDay (big Pip, your streak, a background
+// that changes with your day), so its design can improve without copying this script again.
+async function picture() {
   const fm = FileManager.local();
-  const path = fm.joinPath(fm.cacheDirectory(), "voiceday-pip-" + mood + ".png");
+  const path = fm.joinPath(fm.cacheDirectory(), "voiceday-widget.png");
   try {
-    const img = await new Request(BASE + "/widget/pip-" + mood + ".png").loadImage();
+    const r = new Request(BASE + "/api/widget/image?t=" + TOKEN + "&v=" + Date.now());
+    r.timeoutInterval = 20;
+    const img = await r.loadImage();
     fm.writeImage(path, img);
     return img;
   } catch (e) {
@@ -27,48 +21,17 @@ async function pip(mood) {
   }
 }
 
-const data = await load();
-const happy = !data.error && data.activeToday;
-const ink = happy ? Color.white() : new Color("#23212b");
 const w = new ListWidget();
-const bg = new LinearGradient();
-bg.colors = happy ? [new Color("#ffc94d"), new Color("#ff9500")] : [new Color("#eeedf3"), new Color("#c9c6d6")];
-bg.locations = [0, 1];
-w.backgroundGradient = bg;
-w.setPadding(12, 12, 12, 12);
-w.url = BASE + "/home";
-
-if (data.error) {
-  const t = w.addText(data.error === "invalid_token"
-    ? "This widget key no longer works. Create a new one in VoiceDay → Settings."
-    : "Can't reach VoiceDay right now.");
-  t.font = Font.semiboldRoundedSystemFont(13);
-  t.textColor = ink;
+w.url = BASE + "/practice";
+const img = await picture();
+if (img) {
+  w.backgroundImage = img;
+  w.setPadding(0, 0, 0, 0);
 } else {
-  const top = w.addStack();
-  top.centerAlignContent();
-  const img = await pip(data.mood);
-  if (img) {
-    const i = top.addImage(img);
-    i.imageSize = new Size(52, 58);
-  }
-  top.addSpacer(4);
-  const col = top.addStack();
-  col.layoutVertically();
-  const num = col.addText(String(data.streak));
-  num.font = Font.heavyRoundedSystemFont(38);
-  num.textColor = ink;
-  num.minimumScaleFactor = 0.5;
-  const lbl = col.addText("🔥 day streak");
-  lbl.font = Font.boldRoundedSystemFont(11);
-  lbl.textColor = ink;
-  w.addSpacer();
-  const msg = w.addText(happy
-    ? "✅ Done today! Pip is happy"
-    : data.streak > 0 ? "⏳ Not done yet. Save your streak!" : "⏳ Do your 3 minutes today");
-  msg.font = Font.boldRoundedSystemFont(12);
-  msg.textColor = ink;
-  msg.minimumScaleFactor = 0.7;
+  w.backgroundColor = new Color("#2b2f3d");
+  const t = w.addText("Can't reach VoiceDay right now.");
+  t.font = Font.semiboldRoundedSystemFont(13);
+  t.textColor = Color.white();
 }
 
 w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);

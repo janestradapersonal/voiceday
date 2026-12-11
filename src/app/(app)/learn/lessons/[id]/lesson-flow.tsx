@@ -615,7 +615,8 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
         {result?.score}/{result?.total} right on the first try{result?.added ? ` · ${result.added} new words saved to your vocabulary` : ""}.
       </p>
       <div className="mt-6 space-y-3">
-        {next && <Link href={`/learn/lessons/${next.id}`} className={buttonClass("primary", "lg", "w-full")}>Next: {next.emoji} {next.title} <ArrowRight className="size-5" /></Link>}
+        <Link href={`/learn/words/${lesson.id}`} className={buttonClass("primary", "lg", "w-full")}>Next: vocabulary stop 🔤 <ArrowRight className="size-5" /></Link>
+        {next && <Link href={`/learn/lessons/${next.id}`} className={buttonClass("soft", "lg", "w-full")}>Skip to: {next.emoji} {next.title}</Link>}
         <button
           onClick={() => {
             setReviewing(true);

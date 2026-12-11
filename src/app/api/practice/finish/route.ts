@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireProfile } from "@/lib/data/auth";
 import { processEntry } from "@/lib/data/diary-pipeline";
-import { getPractice, transcriptOf } from "@/lib/data/practice";
+import { getPractice, PRACTICE_PLAN, transcriptOf } from "@/lib/data/practice";
 import { todayIn } from "@/lib/dates";
 
 export const maxDuration = 120;
@@ -12,6 +12,11 @@ export async function POST() {
   const session = await getPractice(supabase, profile.id, todayIn(profile.timezone));
   if (!session) return NextResponse.json({ error: "No session for today." }, { status: 404 });
   if (session.status === "completed") return NextResponse.json({ entryId: session.entry_id });
+  // The day only counts with the 3 stops: theory checks, the vocabulary stop and at least 3 answers to Pip.
+  const answers = session.conversation.filter((t) => t.role === "user").length;
+  if (session.review_items.some((r) => !r.result) || !session.story || answers < PRACTICE_PLAN.minAnswers) {
+    return NextResponse.json({ error: `Finish the 3 stops first: theory, words and at least ${PRACTICE_PLAN.minAnswers} answers to Pip.` }, { status: 409 });
+  }
 
   const userWords = session.conversation.filter((t) => t.role === "user").map((t) => t.text).join(" ");
   let entryId: string | null = null;

@@ -1,19 +1,24 @@
 import clsx from "clsx";
-import { Flag, Lock, Star } from "lucide-react";
+import { Check, Flag, Lock, Star } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
 import { isPassed, levelsFor, lockedLevels, PASS_STARS, type Lesson } from "@/lib/content/lessons";
+import { vocabFor, wordsStopId } from "@/lib/content/vocab";
 
 const W = 340; // drawing width (px)
-const STEP = 112; // vertical distance between stops
-const FLAG = 84; // height of a level checkpoint
+const HALF = 80; // vertical distance lesson → vocabulary stop → next lesson
+const FLAG = 92; // height of a level checkpoint
 const XS = [170, 262, 170, 78]; // zig-zag columns
 
 type Stop =
-  | { kind: "level"; y: number; level: string; name: string; done: number; total: number; locked: boolean; prev: string | null }
-  | { kind: "lesson"; y: number; x: number; index: number; id: string };
+  | { kind: "level"; y: number; x: number; level: string; name: string; done: number; total: number; locked: boolean; prev: string | null }
+  | { kind: "lesson"; y: number; x: number; index: number; id: string }
+  | { kind: "words"; y: number; x: number; index: number; id: string };
 
-/** The course as a winding circuit: Pip stands at your next stop and walks forward as you finish lessons. */
+/**
+ * The course as a winding circuit: lessons are the big stops, with a mini vocabulary stop
+ * between each one. Pip stands at your next stop and walks forward as you go.
+ */
 export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesson[]; stars: Map<string, number>; nextId: string }) {
   const stops: Stop[] = [];
   let y = 40;
@@ -22,35 +27,36 @@ export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesso
   let prev: string | null = null;
   for (const { level, name } of levelsFor(LESSONS)) {
     const items = LESSONS.filter((l) => l.level === level);
-    stops.push({ kind: "level", y, level, name, done: items.filter((l) => isPassed(stars, l.id)).length, total: items.length, locked: locked.has(level), prev });
+    stops.push({ kind: "level", y, x: W / 2, level, name, done: items.filter((l) => isPassed(stars, l.id)).length, total: items.length, locked: locked.has(level), prev });
     prev = level;
     y += FLAG;
-    for (const l of items) {
-      stops.push({ kind: "lesson", y, x: XS[n % XS.length], index: LESSONS.indexOf(l), id: l.id });
-      y += STEP;
+    items.forEach((l, k) => {
+      const x = XS[n % XS.length];
+      stops.push({ kind: "lesson", y, x, index: LESSONS.indexOf(l), id: l.id });
+      y += HALF;
+      const nextX = k + 1 < items.length ? XS[(n + 1) % XS.length] : W / 2;
+      stops.push({ kind: "words", y, x: (x + nextX) / 2, index: LESSONS.indexOf(l), id: l.id });
+      y += HALF;
       n++;
-    }
+    });
+    y += 8;
   }
   const height = y;
 
-  // A smooth road through every stop (level flags sit in the middle).
-  const pts = stops.map((s) => ({ x: s.kind === "lesson" ? s.x : W / 2, y: s.y }));
-  let d = `M ${pts[0].x} ${pts[0].y}`;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const my = (a.y + b.y) / 2;
-    d += ` C ${a.x} ${my}, ${b.x} ${my}, ${b.x} ${b.y}`;
-  }
-  // The part of the road already walked: up to the next stop.
-  const nextStop = stops.findIndex((s) => s.kind === "lesson" && s.id === nextId);
-  let walked = `M ${pts[0].x} ${pts[0].y}`;
-  for (let i = 1; i <= nextStop; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const my = (a.y + b.y) / 2;
-    walked += ` C ${a.x} ${my}, ${b.x} ${my}, ${b.x} ${b.y}`;
-  }
+  // A smooth road through every stop.
+  const pts = stops.map((s) => ({ x: s.x, y: s.y }));
+  const road = (upto: number) => {
+    let d = `M ${pts[0].x} ${pts[0].y}`;
+    for (let i = 1; i <= upto; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const my = (a.y + b.y) / 2;
+      d += ` C ${a.x} ${my}, ${b.x} ${my}, ${b.x} ${b.y}`;
+    }
+    return d;
+  };
+  const d = road(pts.length - 1);
+  const walked = road(Math.max(0, stops.findIndex((s) => s.kind === "lesson" && s.id === nextId)));
 
   return (
     <div className="relative mx-auto" style={{ width: W, height }}>
@@ -64,7 +70,7 @@ export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesso
       {stops.map((s) => {
         if (s.kind === "level") {
           return (
-            <div key={s.level} className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: W / 2, top: s.y }}>
+            <div key={s.level} className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: s.x, top: s.y }}>
               <div className={clsx("flex items-center gap-2 rounded-full px-4 py-2 text-white shadow-lift", s.locked ? "bg-muted" : "bg-ink")}>
                 {s.locked ? <Lock className="size-4" /> : <Flag className="size-4 text-sun-300" />}
                 <span className="font-black">{s.level}</span>
@@ -79,9 +85,44 @@ export function CoursePath({ lessons: LESSONS, stars, nextId }: { lessons: Lesso
             </div>
           );
         }
+
         const l = LESSONS[s.index];
+        const levelLocked = locked.has(l.level);
+
+        if (s.kind === "words") {
+          const open = !levelLocked && stars.has(l.id);
+          const got = stars.get(wordsStopId(l.id));
+          const count = vocabFor(l).length;
+          const dot = (
+            <span
+              className={clsx(
+                "grid size-11 place-items-center rounded-2xl text-sm font-black shadow-soft ring-4 transition",
+                got ? "bg-leaf-500 text-white ring-leaf-100" : open ? "bg-white text-leaf-700 ring-leaf-300 group-hover:scale-105" : "bg-cream-2 text-muted ring-line",
+              )}
+            >
+              {got ? <Check className="size-5" strokeWidth={3} /> : open ? "Aa" : <Lock className="size-4" />}
+            </span>
+          );
+          const label = (
+            <span className={clsx("absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] font-extrabold", open ? "text-leaf-700" : "text-muted", s.x > W / 2 ? "right-14" : "left-14")}>
+              {count} words
+            </span>
+          );
+          return open ? (
+            <Link key={`w-${l.id}`} href={`/learn/words/${l.id}`} aria-label={`Vocabulary: ${l.title} (${count} words)`} className="group absolute -translate-x-1/2 -translate-y-1/2" style={{ left: s.x, top: s.y }}>
+              {dot}
+              {label}
+            </Link>
+          ) : (
+            <div key={`w-${l.id}`} aria-label={`Vocabulary: ${l.title} (locked)`} className="absolute -translate-x-1/2 -translate-y-1/2 opacity-70" style={{ left: s.x, top: s.y }}>
+              {dot}
+              {label}
+            </div>
+          );
+        }
+
         const got = stars.get(l.id);
-        if (locked.has(l.level)) {
+        if (levelLocked) {
           return (
             <div key={l.id} className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center opacity-60" style={{ left: s.x, top: s.y }} aria-label={`Lesson ${s.index + 1}: ${l.title} (locked)`}>
               <span className="relative grid size-16 place-items-center rounded-full bg-cream-2 text-muted ring-4 ring-line">

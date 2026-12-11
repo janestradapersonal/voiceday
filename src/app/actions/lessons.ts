@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getLesson, isLessonLocked, langOfLesson, starsFor } from "@/lib/content/lessons";
 import { requireProfile } from "@/lib/data/auth";
+import { vocabFor, wordsStopId } from "@/lib/content/vocab";
 
 /** Saves a finished lesson (keeps the best result) and adds its 3 words to the vocabulary bank. */
 export async function completeLesson(lessonId: string, wrong: number) {
@@ -49,4 +50,52 @@ export async function completeLesson(lessonId: string, wrong: number) {
   }
   revalidatePath("/learn");
   return { stars, score, total, added, firstTime: !prev };
+}
+
+/** Saves a finished vocabulary stop (best stars kept) and adds its words to the vocabulary bank. */
+export async function completeWordsStop(lessonId: string, wrong: number) {
+  const lesson = getLesson(lessonId);
+  if (!lesson) return { error: "Unknown lesson." };
+  const { supabase, profile } = await requireProfile();
+  const { data: rows } = await supabase.from("lesson_progress").select("lesson_id, stars").eq("user_id", profile.id);
+  const stars = new Map((rows ?? []).map((r) => [r.lesson_id as string, r.stars as number]));
+  if (!stars.has(lesson.id) || isLessonLocked(lesson, stars)) return { error: "Finish the lesson first." };
+
+  const items = vocabFor(lesson);
+  const misses = Math.max(0, Math.min(items.length, Math.round(Number(wrong) || 0)));
+  const got = starsFor(misses);
+  const id = wordsStopId(lesson.id);
+  const prev = stars.get(id);
+  await supabase.from("lesson_progress").upsert({
+    user_id: profile.id,
+    lesson_id: id,
+    stars: Math.max(got, prev ?? 0),
+    best_score: items.length - misses,
+    total: items.length,
+    attempts: 1,
+    completed_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+
+  const language = langOfLesson(lesson.id);
+  for (const w of items.filter((x) => x.translation)) {
+    const { data: existing } = await supabase.from("vocabulary_items").select("id").eq("user_id", profile.id).ilike("term", w.term).maybeSingle();
+    if (existing) continue;
+    await supabase.from("vocabulary_items").insert({
+      user_id: profile.id,
+      term: w.term,
+      kind: w.term.includes(" ") ? "expression" : "word",
+      language,
+      level: lesson.level,
+      meaning: w.translation,
+      translation: w.translation,
+      translation_language: "es",
+      example: w.example,
+      category: "general",
+      source: "lesson",
+    });
+  }
+  revalidatePath("/learn");
+  revalidatePath("/notes");
+  return { stars: got };
 }

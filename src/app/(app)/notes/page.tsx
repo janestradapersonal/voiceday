@@ -1,23 +1,52 @@
-import { BookMarked, Check, Lock } from "lucide-react";
+import clsx from "clsx";
+import { BookMarked, BookOpen, Languages, Lock } from "lucide-react";
 import Link from "next/link";
 import { Mascot } from "@/components/brand";
-import { Rich, TheoryBody } from "@/components/theory-view";
+import { SpeakButton } from "@/components/speak-button";
+import { LESSON_COLORS } from "@/lib/content/lesson-colors";
 import { courseFor, levelsFor } from "@/lib/content/lessons";
 import { theoryFor } from "@/lib/content/theory";
+import { vocabFor, wordsStopId } from "@/lib/content/vocab";
 import { requireProfile } from "@/lib/data/auth";
 import { langOf } from "@/lib/languages";
 
 export const metadata = { title: "My notes" };
 
-/** My notes: a book with all the theory of the lessons you've done — one chapter per lesson. */
-export default async function NotesPage() {
+/** My notes: your own book. Grammar = one chapter per lesson you've done; Vocabulary = every word you've learned. */
+export default async function NotesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const showWords = tab === "words";
   const { supabase, profile } = await requireProfile();
-  const { data: rows } = await supabase.from("lesson_progress").select("lesson_id").eq("user_id", profile.id);
+  const language = profile.target_language ?? "en";
+  const [{ data: rows }, { data: bank }] = await Promise.all([
+    supabase.from("lesson_progress").select("lesson_id").eq("user_id", profile.id),
+    supabase
+      .from("vocabulary_items")
+      .select("term, translation, meaning, example, source")
+      .eq("user_id", profile.id)
+      .eq("language", language)
+      .in("source", ["daily", "diary", "manual"])
+      .order("created_at", { ascending: false })
+      .limit(300),
+  ]);
   const done = new Set((rows ?? []).map((r) => r.lesson_id as string));
-  const lang = langOf(profile.target_language);
-  const course = courseFor(profile.target_language);
+  const lang = langOf(language);
+  const course = courseFor(language);
   const chapters = course.filter((l) => done.has(l.id));
-  const levels = levelsFor(chapters);
+  const wordsCount = chapters.reduce((n, l) => n + vocabFor(l).length, 0) + (bank?.length ?? 0);
+
+  const tabs = (
+    <div className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-cream-2 p-1 ring-1 ring-line">
+      {[
+        { href: "/notes", on: !showWords, icon: <BookOpen className="size-4" />, label: "Grammar", n: chapters.length },
+        { href: "/notes?tab=words", on: showWords, icon: <Languages className="size-4" />, label: "Vocabulary", n: wordsCount },
+      ].map((t) => (
+        <Link key={t.label} href={t.href} className={clsx("flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-black transition", t.on ? "bg-white text-ink shadow-soft" : "text-ink-soft")}>
+          {t.icon} {t.label} <span className={clsx("rounded-full px-2 text-xs", t.on ? "bg-grape-100 text-grape-700" : "bg-white/70")}>{t.n}</span>
+        </Link>
+      ))}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -25,81 +54,114 @@ export default async function NotesPage() {
         <span className="grid size-12 place-items-center rounded-2xl bg-grape-500 text-white shadow-grape"><BookMarked className="size-6" /></span>
         <div>
           <h1 className="text-3xl font-black tracking-tight">My notes</h1>
-          <p className="text-sm font-bold text-muted">Your {lang.name} book · {chapters.length}/{course.length} chapters</p>
+          <p className="text-sm font-bold text-muted">Your {lang.name} book — everything you&apos;ve learned</p>
         </div>
       </div>
+      {tabs}
 
-      {chapters.length === 0 ? (
+      {chapters.length === 0 && !bank?.length ? (
         <div className="flex flex-col items-center rounded-5xl bg-white p-8 text-center shadow-soft ring-1 ring-line">
           <Mascot mood="cheer" className="h-32" />
           <h2 className="mt-4 text-xl font-black">Your book is empty… for now!</h2>
-          <p className="mt-1 max-w-xs font-semibold text-ink-soft">Every lesson you finish adds a chapter here with all its theory, so you can review it anytime.</p>
+          <p className="mt-1 max-w-xs font-semibold text-ink-soft">Every lesson you finish adds its grammar and its words here, so you can review them anytime.</p>
           <Link href="/learn" className="mt-5 rounded-2xl bg-grape-500 px-5 py-3 font-black text-white shadow-grape">Start a lesson</Link>
         </div>
+      ) : !showWords ? (
+        /* ─── Grammar: one chapter card per lesson ─── */
+        <div className="space-y-6">
+          {levelsFor(course).map(({ level, name }) => {
+            const items = course.filter((l) => l.level === level);
+            return (
+              <section key={level}>
+                <h2 className="mb-2.5 flex items-baseline gap-2 px-1 text-lg font-black">
+                  {level} <span className="text-sm font-bold text-muted">{name} · {items.filter((l) => done.has(l.id)).length}/{items.length}</span>
+                </h2>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {items.map((l) => {
+                    const c = LESSON_COLORS[l.color];
+                    const n = course.indexOf(l) + 1;
+                    return done.has(l.id) ? (
+                      <Link key={l.id} href={`/notes/${l.id}`} className={clsx("group flex flex-col rounded-4xl p-4 ring-1 transition hover:-translate-y-0.5 hover:shadow-soft", c.soft)}>
+                        <div className="flex items-start justify-between">
+                          <span className="text-3xl transition group-hover:scale-110">{l.emoji}</span>
+                          <span className={clsx("text-xs font-black", c.ink)}>Ch. {n}</span>
+                        </div>
+                        <div className="mt-2 leading-tight font-black">{l.title}</div>
+                        <div className="mt-0.5 text-xs font-bold text-ink-soft">{l.topic}</div>
+                        <div className={clsx("mt-auto pt-2 text-[11px] font-extrabold", c.ink)}>{theoryFor(l.id).length} pages →</div>
+                      </Link>
+                    ) : (
+                      <div key={l.id} className="flex flex-col rounded-4xl bg-cream-2/60 p-4 ring-1 ring-line">
+                        <div className="flex items-start justify-between text-muted"><Lock className="size-5" /><span className="text-xs font-black">Ch. {n}</span></div>
+                        <div className="mt-2 leading-tight font-black text-muted">{l.title}</div>
+                        <div className="mt-0.5 text-xs font-bold text-muted/80">Do the lesson to unlock</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       ) : (
-        <>
-          {/* Table of contents */}
-          <nav className="mb-6 rounded-5xl bg-white p-5 shadow-soft ring-1 ring-line">
-            <div className="mb-3 text-xs font-extrabold tracking-wide text-grape-600 uppercase">Contents</div>
-            {levels.map(({ level, name }) => (
-              <div key={level} className="mb-3 last:mb-0">
-                <div className="mb-1 text-sm font-black text-ink-soft">{level} · {name}</div>
-                <ol className="space-y-1">
-                  {chapters.filter((l) => l.level === level).map((l) => (
-                    <li key={l.id}>
-                      <a href={`#${l.id}`} className="flex items-center gap-2 rounded-xl px-2 py-1.5 font-bold hover:bg-cream">
-                        <span className="w-6 text-right text-sm font-black text-muted">{course.indexOf(l) + 1}</span>
-                        <span>{l.emoji}</span>
-                        <span className="flex-1">{l.title}</span>
-                        <span className="hidden text-xs font-bold text-muted sm:inline">{l.topic}</span>
-                      </a>
+        /* ─── Vocabulary: all the words, grouped by lesson ─── */
+        <div className="space-y-5">
+          {chapters.map((l) => {
+            const c = LESSON_COLORS[l.color];
+            const practised = done.has(wordsStopId(l.id));
+            return (
+              <section key={l.id} className="overflow-hidden rounded-5xl bg-white shadow-soft ring-1 ring-line">
+                <div className={clsx("flex items-center gap-3 bg-gradient-to-r px-5 py-3 text-white", c.hero)}>
+                  <span className="text-2xl">{l.emoji}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-black">{l.title}</div>
+                    <div className="text-xs font-bold opacity-90">{vocabFor(l).length} words · {l.level}</div>
+                  </div>
+                  <Link href={`/learn/words/${l.id}`} className="shrink-0 rounded-full bg-white/25 px-3 py-1 text-xs font-black">{practised ? "Practise again" : "Practise"}</Link>
+                </div>
+                <ul className="divide-y divide-line">
+                  {vocabFor(l).map((w) => (
+                    <li key={w.term} className="flex items-start gap-3 px-5 py-3">
+                      <SpeakButton lang={lang.speech} text={w.term.replace(/\(.*?\)/g, "")} label="" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="font-black">{w.term}</span>
+                          <span className="font-bold text-leaf-700">{w.translation ?? w.meaning}</span>
+                        </div>
+                        <div className="text-sm font-semibold text-ink-soft italic">{w.example}</div>
+                      </div>
                     </li>
                   ))}
-                </ol>
-              </div>
-            ))}
-            {chapters.length < course.length && (
-              <p className="mt-3 flex items-center gap-1.5 border-t border-line pt-3 text-sm font-bold text-muted">
-                <Lock className="size-4" /> {course.length - chapters.length} chapters left — finish more lessons to add them.
-              </p>
-            )}
-          </nav>
-
-          {/* Chapters */}
-          <div className="space-y-4">
-            {chapters.map((l) => (
-              <details key={l.id} id={l.id} className="group scroll-mt-20 rounded-5xl bg-white shadow-soft ring-1 ring-line">
-                <summary className="flex cursor-pointer list-none items-center gap-3 p-5 [&::-webkit-details-marker]:hidden">
-                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun-100 text-2xl">{l.emoji}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-extrabold text-grape-600 uppercase">Chapter {course.indexOf(l) + 1} · {l.level}</div>
-                    <div className="text-lg font-black">{l.title}</div>
-                    <div className="text-sm font-bold text-muted">{l.topic}</div>
-                  </div>
-                  <span className="text-2xl font-black text-muted transition group-open:rotate-45">+</span>
-                </summary>
-                <div className="space-y-6 border-t border-line px-5 pt-5 pb-6">
-                  {theoryFor(l.id).map((c) => (
-                    <section key={c.title}>
-                      <TheoryBody c={c} speech={lang.speech} small />
-                    </section>
-                  ))}
-                  <section className="rounded-3xl bg-grape-50 p-4 ring-1 ring-grape-100">
-                    <div className="text-xs font-extrabold text-grape-600 uppercase">Remember</div>
-                    <h3 className="mt-0.5 text-lg font-black">{l.rule.title}</h3>
-                    <ul className="mt-2 space-y-2">
-                      {l.rule.points.map((p) => (
-                        <li key={p} className="flex gap-2 font-semibold"><Check className="mt-1 size-4 shrink-0 text-leaf-600" strokeWidth={3} /><Rich text={p} /></li>
-                      ))}
-                    </ul>
-                    <p className="mt-3 text-sm font-semibold text-ink-soft">⚠️ <b className="text-coral-500">Watch out:</b> {l.rule.trap}</p>
-                  </section>
-                  <Link href={`/learn/lessons/${l.id}`} className="block text-center text-sm font-extrabold text-grape-600 hover:underline">Practise this lesson again →</Link>
+                </ul>
+              </section>
+            );
+          })}
+          {!!bank?.length && (
+            <section className="overflow-hidden rounded-5xl bg-white shadow-soft ring-1 ring-line">
+              <div className="flex items-center gap-3 bg-gradient-to-r from-ink to-grape-600 px-5 py-3 text-white">
+                <span className="text-2xl">🎙️</span>
+                <div className="flex-1">
+                  <div className="font-black">From your days with Pip</div>
+                  <div className="text-xs font-bold opacity-90">{bank.length} words from your daily sessions and diary</div>
                 </div>
-              </details>
-            ))}
-          </div>
-        </>
+              </div>
+              <ul className="divide-y divide-line">
+                {bank.map((w) => (
+                  <li key={w.term} className="flex items-start gap-3 px-5 py-3">
+                    <SpeakButton lang={lang.speech} text={w.term} label="" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="font-black">{w.term}</span>
+                        <span className="font-bold text-leaf-700">{w.translation ?? w.meaning}</span>
+                      </div>
+                      {w.example && <div className="text-sm font-semibold text-ink-soft italic">{w.example}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

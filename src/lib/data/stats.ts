@@ -5,11 +5,14 @@ import type { Profile } from "../types";
 
 export type DayActivity = { date: string; learned: number; diaryMinutes: number; entries: number; diaryUnits: number; challenges: number };
 
+/** From this day on, a day counts only when today's session (theory + words + speaking) is completed. */
+export const STRICT_DAY_FROM = "2026-12-11";
+
 export async function getStats(supabase: SupabaseClient, profile: Profile) {
   const today = todayIn(profile.timezone);
   const since = addDays(today, -7 * 13);
 
-  const [sessionsRes, entriesRes, vocabRes, levelsRes, challengesRes] = await Promise.all([
+  const [sessionsRes, entriesRes, vocabRes, levelsRes, challengesRes, practiceRes] = await Promise.all([
     supabase
       .from("daily_sessions")
       .select("session_date, word_done, expression_done, review_done, mistake_done")
@@ -24,6 +27,7 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
       .order("entry_date", { ascending: true })
       .limit(60),
     supabase.from("challenges").select("for_date, status, completed_at").eq("user_id", profile.id).eq("status", "done"),
+    supabase.from("practice_sessions").select("session_date").eq("user_id", profile.id).eq("status", "completed"),
   ]);
 
   const byDay = new Map<string, DayActivity>();
@@ -51,7 +55,11 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
   const challengesDone = (challengesRes.data ?? []).length;
   for (const c of challengesRes.data ?? []) get(c.for_date).challenges += 1;
 
-  const activeDates = new Set([...byDay.values()].filter((a) => a.learned || a.entries || a.challenges).map((a) => a.date));
+  const practiceDone = new Set((practiceRes.data ?? []).map((p) => p.session_date as string));
+  const activeDates = new Set([
+    ...[...byDay.values()].filter((a) => a.date < STRICT_DAY_FROM && (a.learned || a.entries || a.challenges)).map((a) => a.date),
+    ...practiceDone,
+  ]);
   const vocab = vocabRes.data ?? [];
 
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -84,6 +92,7 @@ export async function getStats(supabase: SupabaseClient, profile: Profile) {
       mastered: vocab.filter((v) => v.status === "mastered").length,
     },
     week,
+    weekDone: week.map((d) => ({ date: d.date, done: activeDates.has(d.date) })),
     heatmap,
     consistency,
     levels: (levelsRes.data ?? []) as { entry_date: string; estimated_level: string }[],
