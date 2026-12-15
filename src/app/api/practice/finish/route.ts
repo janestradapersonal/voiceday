@@ -16,8 +16,8 @@ export async function POST() {
   if (session.status === "completed") return NextResponse.json({ entryId: session.entry_id });
   // The speaking stop needs at least 3 answers to Pip.
   const answers = session.conversation.filter((t) => t.role === "user").length;
-  if (answers < PRACTICE_PLAN.minAnswers) {
-    return NextResponse.json({ error: `Answer Pip at least ${PRACTICE_PLAN.minAnswers} times first.` }, { status: 409 });
+  if (answers < PRACTICE_PLAN.minAnswers || session.speaking_seconds < PRACTICE_PLAN.speakSeconds) {
+    return NextResponse.json({ error: `Keep going: at least ${PRACTICE_PLAN.minAnswers} answers and 1 minute of you speaking.` }, { status: 409 });
   }
 
   const userWords = session.conversation.filter((t) => t.role === "user").map((t) => t.text).join(" ");

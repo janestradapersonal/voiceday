@@ -8,6 +8,8 @@ import { speakStopId } from "@/lib/content/vocab";
 import { requireProfile } from "@/lib/data/auth";
 import { getPractice, PRACTICE_PLAN } from "@/lib/data/practice";
 import { todayIn } from "@/lib/dates";
+import { nextInChain } from "@/lib/data/day-stops";
+import { courseFor } from "@/lib/content/lessons";
 import { SpeakFlow } from "./speak-flow";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -42,8 +44,12 @@ export default async function SpeakPage({ params }: { params: Promise<{ id: stri
     );
   }
 
+  const course = courseFor(lang);
+  const next = course[course.findIndex((l) => l.id === lesson.id) + 1] ?? null;
+  const chain = await nextInChain(supabase, profile, "speak", lesson.id, next && { id: next.id, title: next.title, emoji: next.emoji });
   return (
     <SpeakFlow
+      chain={chain}
       name={profile.display_name?.split(" ")[0] ?? "friend"}
       aiConfigured={isAIConfigured()}
       plan={PRACTICE_PLAN}

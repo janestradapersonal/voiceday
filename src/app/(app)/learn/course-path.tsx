@@ -116,7 +116,7 @@ export function CoursePath({ lessons: LESSONS, stars, nextId, nextStop, speakTod
           );
           const label = (
             <span className={clsx("absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] font-extrabold", open ? (tone === "sun" ? "text-sun-700" : "text-leaf-700") : "text-muted", s.x > W / 2 ? "right-14" : "left-14")}>
-              {speak ? (sleepy ? "Speak · tomorrow" : "Speak 2 min") : `${count} words`}
+              {speak ? (sleepy ? "Speak · tomorrow" : "Speak 1 min") : `${count} words`}
             </span>
           );
           const key = `${s.kind}-${l.id}`;

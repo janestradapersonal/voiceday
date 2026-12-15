@@ -5,8 +5,8 @@ import { langOf } from "../languages";
 import type { Profile } from "../types";
 import { getLesson } from "../content/lessons";
 
-/** The speaking stop: 2 minutes AND at least 3 answers to Pip. */
-export const PRACTICE_PLAN = { chatSeconds: 120, minAnswers: 3 };
+/** The speaking stop: 1 minute of the learner speaking AND at least 4 answers to Pip. */
+export const PRACTICE_PLAN = { speakSeconds: 60, minAnswers: 4 };
 
 export const REVIEW_COUNT = 3;
 

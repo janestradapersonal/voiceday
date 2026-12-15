@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChainLink } from "@/lib/data/day-stops";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, BookOpen, Check, Keyboard, Loader2, Mic, PenLine, RotateCcw, Send, Square, Star, Volume2, X } from "lucide-react";
 import Link from "next/link";
@@ -46,7 +47,7 @@ function matchWords(target: string, said: string) {
   return { words, score: words.filter((x) => x.ok).length / Math.max(1, words.length) };
 }
 
-export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Lesson; theory: TheoryCard[]; next: { id: string; title: string; emoji: string } | null; aiConfigured: boolean }) {
+export function LessonFlow({ lesson, theory, next, chain, aiConfigured }: { lesson: Lesson; theory: TheoryCard[]; next: { id: string; title: string; emoji: string } | null; chain: ChainLink; aiConfigured: boolean }) {
   const { speech, name: langName } = LANGS[langOfLesson(lesson.id)];
   const [step, setStep] = useState<Step>("scene");
   const [shownLines, setShownLines] = useState(1);
@@ -615,8 +616,8 @@ export function LessonFlow({ lesson, theory, next, aiConfigured }: { lesson: Les
         {result?.score}/{result?.total} right on the first try{result?.added ? ` · ${result.added} new words saved to your vocabulary` : ""}.
       </p>
       <div className="mt-6 space-y-3">
-        <Link href={`/learn/words/${lesson.id}`} className={buttonClass("primary", "lg", "w-full")}>Next: vocabulary stop 🔤 <ArrowRight className="size-5" /></Link>
-        {next && <Link href={`/learn/lessons/${next.id}`} className={buttonClass("soft", "lg", "w-full")}>Skip to: {next.emoji} {next.title}</Link>}
+        <Link href={chain.href} className={buttonClass("primary", "lg", "w-full")}>{chain.label} <ArrowRight className="size-5" /></Link>
+        {next && !chain.href.includes(next.id) && <Link href={`/learn/lessons/${next.id}`} className={buttonClass("soft", "lg", "w-full")}>Skip to: {next.emoji} {next.title}</Link>}
         <button
           onClick={() => {
             setReviewing(true);

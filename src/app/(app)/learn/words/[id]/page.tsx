@@ -3,6 +3,7 @@ import { courseFor, getLesson, isLessonLocked, langOfLesson } from "@/lib/conten
 import { vocabFor } from "@/lib/content/vocab";
 import { requireProfile } from "@/lib/data/auth";
 import { LANGS } from "@/lib/languages";
+import { nextInChain } from "@/lib/data/day-stops";
 import { WordsStop } from "./words-stop";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -23,8 +24,10 @@ export default async function WordsPage({ params }: { params: Promise<{ id: stri
   if (!stars.has(lesson.id) || isLessonLocked(lesson, stars)) redirect("/learn"); // do the lesson first
   const course = courseFor(lang);
   const next = course[course.findIndex((l) => l.id === lesson.id) + 1] ?? null;
+  const chain = await nextInChain(supabase, profile, "vocab", lesson.id, next && { id: next.id, title: next.title, emoji: next.emoji });
   return (
     <WordsStop
+      chain={chain}
       lesson={{ id: lesson.id, title: lesson.title, emoji: lesson.emoji }}
       items={vocabFor(lesson)}
       speech={LANGS[lang].speech}

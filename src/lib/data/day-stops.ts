@@ -20,3 +20,34 @@ export async function getTodayStops(supabase: SupabaseClient, profile: Pick<Prof
   const kinds = new Set((data ?? []).map((r) => r.kind as StopKind));
   return { theory: kinds.has("theory"), speak: kinds.has("speak"), vocab: kinds.has("vocab"), count: kinds.size };
 }
+
+export type ChainLink = { href: string; label: string; dayDone: boolean };
+
+/**
+ * The 3 stops in a chain — 📖 theory → 🔤 vocabulary → 🎙️ speak — so after finishing one you go
+ * straight to the next one you're missing today (assuming `current` is done now).
+ */
+export async function nextInChain(
+  supabase: SupabaseClient,
+  profile: Pick<Profile, "id" | "timezone">,
+  current: StopKind,
+  lessonId: string,
+  nextLesson: { id: string; title: string; emoji: string } | null,
+): Promise<ChainLink> {
+  const [today, { data: chat }] = await Promise.all([
+    getTodayStops(supabase, profile),
+    supabase.from("practice_sessions").select("status").eq("user_id", profile.id).eq("session_date", todayIn(profile.timezone)).maybeSingle(),
+  ]);
+  const done = { theory: today.theory, vocab: today.vocab, speak: today.speak || chat?.status === "completed", [current]: true };
+  const order: StopKind[] = ["theory", "vocab", "speak"];
+  const start = order.indexOf(current);
+  for (let k = 1; k < 3; k++) {
+    const kind = order[(start + k) % 3];
+    if (done[kind]) continue;
+    if (kind === "vocab") return { href: `/learn/words/${lessonId}`, label: "Next: vocabulary 🔤", dayDone: false };
+    if (kind === "speak") return { href: `/learn/speak/${lessonId}`, label: "Next: speak with Pip 🎙️", dayDone: false };
+    if (nextLesson) return { href: `/learn/lessons/${nextLesson.id}`, label: `Next: theory 📖 ${nextLesson.title}`, dayDone: false };
+    return { href: "/learn#next", label: "Next: theory 📖", dayDone: false };
+  }
+  return { href: "/home", label: "Day done! See your streak 🔥", dayDone: true };
+}
