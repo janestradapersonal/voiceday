@@ -35,25 +35,34 @@ export function SpeakFlow({ name, aiConfigured, plan, lesson, completed, chain, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const [clock, setClock] = useState(0); // seconds YOU have spoken (or typed)
-  const typingSince = useRef<number | null>(null);
+  const [clock, setClock] = useState(0); // seconds YOU have spoken (or typed), already sent
+  const [liveSince, setLiveSince] = useState<number | null>(null); // you're speaking/typing since…
+  const [now, setNow] = useState(0);
   const chatEnd = useRef<HTMLDivElement>(null);
 
   const effectiveMode = micSupported && aiConfigured ? mode : "text";
   const userTurns = session?.conversation.filter((t) => t.role === "user").length ?? 0;
-  const running = phase === "chat" && voice.recording; // the clock runs only while you speak
+  // The clock counts down ONLY while you speak (mic on) or type: real elapsed time, ticking live.
+  const live = liveSince !== null ? Math.max(0, (now - liveSince) / 1000) : 0;
+  const spoken = clock + (effectiveMode === "text" ? Math.min(60, live) : live);
 
   useEffect(() => {
-    if (!running) return;
-    // Real elapsed time (timers slow down in background tabs).
-    let last = Date.now();
-    const id = setInterval(() => {
-      const now = Date.now();
-      setClock((c) => c + (now - last) / 1000);
-      last = now;
-    }, 250);
+    if (liveSince === null) return;
+    const id = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(id);
-  }, [running]);
+  }, [liveSince]);
+
+  function startLive() {
+    const t = Date.now();
+    setNow(t);
+    setLiveSince(t);
+  }
+  /** Stops the live clock and returns the whole seconds it ran. */
+  function stopLive(max = 600) {
+    const secs = liveSince === null ? 0 : Math.ceil((Date.now() - liveSince) / 1000);
+    setLiveSince(null);
+    return Math.min(max, secs);
+  }
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -98,19 +107,18 @@ export function SpeakFlow({ name, aiConfigured, plan, lesson, completed, chain, 
     if (!session) return;
     setError(null);
     setBusy(true);
-    const spoken = payload.blob ? clock : clock + payload.seconds; // typed time is added on send
-    const final = spoken >= plan.speakSeconds && userTurns + 1 >= plan.minAnswers;
+    const total = clock + payload.seconds;
+    const final = total >= plan.speakSeconds && userTurns + 1 >= plan.minAnswers;
+    setClock(total); // counted now; taken back if the answer fails
     try {
       setSession({ ...session, conversation: [...session.conversation, { role: "user", text: payload.text ?? "…" }] });
       const r = await send(payload, final);
       setSession((s) => s && { ...s, conversation: [...s.conversation.slice(0, -1), { role: "user", text: r.said, ...(r.fix ? { fix: r.fix, tip: r.tip } : {}) }, { role: "pip", text: r.reply }] });
-      if (!payload.blob) setClock((c) => c + payload.seconds);
       if (final) setChatClosed(true);
       setText("");
-      typingSince.current = null;
     } catch (e) {
       setSession((s) => s && { ...s, conversation: s.conversation.slice(0, -1) });
-      if (payload.blob) setClock((c) => Math.max(0, c - payload.seconds)); // not counted
+      setClock((c) => Math.max(0, c - payload.seconds)); // not counted
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -119,16 +127,15 @@ export function SpeakFlow({ name, aiConfigured, plan, lesson, completed, chain, 
 
   async function toggleMic() {
     if (voice.recording) {
-      const { blob, seconds } = await voice.stop();
-      if (seconds < 1 || blob.size < 1000) {
-        setClock((c) => Math.max(0, c - seconds));
-        return setError("That was too short — hold on and say a full sentence.");
-      }
+      const seconds = stopLive();
+      const { blob } = await voice.stop();
+      if (seconds < 1 || blob.size < 1000) return setError("That was too short — tap, say a full sentence, then tap again.");
       await answer({ blob, seconds });
     } else {
       setError(null);
       try {
         await voice.start();
+        startLive();
       } catch {
         setMode("text");
         setError("I couldn't use the microphone. You can type your answer instead.");
@@ -229,15 +236,17 @@ export function SpeakFlow({ name, aiConfigured, plan, lesson, completed, chain, 
   }
 
   if (!session) return null;
-  const timeUp = clock >= plan.speakSeconds;
+  const timeUp = spoken >= plan.speakSeconds;
+  const ticking = liveSince !== null && !timeUp;
   const enough = userTurns >= plan.minAnswers;
   return (
     <div className="mx-auto flex max-w-xl flex-col">
       {header}
       <div className="mb-2 flex items-center justify-between rounded-2xl bg-white px-4 py-2 text-sm font-extrabold shadow-soft ring-1 ring-line">
         <span className={clsx(enough ? "text-leaf-600" : "text-ink-soft")}>Answers {Math.min(userTurns, plan.minAnswers)}/{plan.minAnswers}{enough && " ✓"}</span>
-        <span className={clsx("flex items-center gap-1", timeUp ? "text-leaf-600" : voice.recording ? "text-coral-500" : "text-ink-soft")}>
-          <Mic className="size-4" /> {timeUp ? "1:00 ✓" : `${fmt(plan.speakSeconds - clock)} left`}
+        <span className={clsx("flex items-center gap-1.5 rounded-full px-3 py-1 tabular-nums transition", timeUp ? "bg-leaf-50 text-leaf-600" : ticking ? "bg-coral-500 text-white" : "bg-cream-2 text-ink-soft")}>
+          {ticking ? <span className="size-2 animate-pulse rounded-full bg-white" /> : <Mic className="size-4" />}
+          {timeUp ? "1:00 ✓" : <><span className="text-base">{fmt(Math.ceil(plan.speakSeconds - spoken))}</span> {ticking ? "talking…" : "to talk"}</>}
         </span>
       </div>
       <div className="space-y-3 rounded-5xl bg-white p-4 shadow-soft ring-1 ring-line sm:p-5">
@@ -281,7 +290,7 @@ export function SpeakFlow({ name, aiConfigured, plan, lesson, completed, chain, 
               <p className="mb-2 text-center text-sm font-bold text-sun-700">Time&apos;s up, but answer Pip {plan.minAnswers - userTurns} more time{plan.minAnswers - userTurns > 1 ? "s" : ""} to finish.</p>
             )}
             {!timeUp && enough && (
-              <p className="mb-2 text-center text-sm font-bold text-sun-700">Great answers! Keep talking — {Math.ceil(plan.speakSeconds - clock)}s more of you speaking.</p>
+              <p className="mb-2 text-center text-sm font-bold text-sun-700">Great answers! Keep talking — {Math.ceil(plan.speakSeconds - spoken)}s more of you speaking.</p>
             )}
             {timeUp && enough && <p className="mb-2 text-center text-sm font-bold text-leaf-700">Great! One last answer and Pip will wrap up — or finish now.</p>}
             {effectiveMode === "voice" ? (
@@ -305,15 +314,17 @@ export function SpeakFlow({ name, aiConfigured, plan, lesson, completed, chain, 
                 onSubmit={(e) => {
                   e.preventDefault();
                   // Typing time counts like speaking time (at least 3 s, at most 60 s per answer).
-                  const typed = typingSince.current ? (Date.now() - typingSince.current) / 1000 : 3;
-                  if (text.trim()) answer({ text: text.trim(), seconds: Math.round(Math.min(60, Math.max(3, typed))) });
+                  if (!text.trim()) return;
+                  const typed = stopLive(60);
+                  answer({ text: text.trim(), seconds: Math.max(3, typed) });
                 }}
                 className="flex items-end gap-2"
               >
                 <textarea
                   value={text}
                   onChange={(e) => {
-                    if (typingSince.current === null) typingSince.current = Date.now();
+                    if (liveSince === null && e.target.value.trim()) startLive();
+                    if (!e.target.value.trim()) setLiveSince(null);
                     setText(e.target.value);
                   }}
                   rows={2}
@@ -334,7 +345,7 @@ export function SpeakFlow({ name, aiConfigured, plan, lesson, completed, chain, 
                 </button>
               </form>
             )}
-            {timeUp && enough && (
+            {clock >= plan.speakSeconds && enough && liveSince === null && (
               <button onClick={finish} disabled={busy} className="mx-auto mt-3 block text-sm font-extrabold text-grape-600 hover:underline">Finish now ✨</button>
             )}
           </>
